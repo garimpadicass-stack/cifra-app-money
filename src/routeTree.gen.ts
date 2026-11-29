@@ -10,33 +10,102 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CalendarioRouteImport } from './routes/calendario'
+import { Route as ContaRouteImport } from './routes/conta'
+import { Route as EntradasRouteImport } from './routes/entradas'
+import { Route as CompromissosIndexRouteImport } from './routes/compromissos.index'
+import { Route as CompromissosIdRouteImport } from './routes/compromissos.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CalendarioRoute = CalendarioRouteImport.update({
+  id: '/calendario',
+  path: '/calendario',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContaRoute = ContaRouteImport.update({
+  id: '/conta',
+  path: '/conta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EntradasRoute = EntradasRouteImport.update({
+  id: '/entradas',
+  path: '/entradas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompromissosIndexRoute = CompromissosIndexRouteImport.update({
+  id: '/compromissos/',
+  path: '/compromissos/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompromissosIdRoute = CompromissosIdRouteImport.update({
+  id: '/compromissos/$id',
+  path: '/compromissos/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/calendario': typeof CalendarioRoute
+  '/conta': typeof ContaRoute
+  '/entradas': typeof EntradasRoute
+  '/compromissos/$id': typeof CompromissosIdRoute
+  '/compromissos/': typeof CompromissosIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/calendario': typeof CalendarioRoute
+  '/conta': typeof ContaRoute
+  '/entradas': typeof EntradasRoute
+  '/compromissos/$id': typeof CompromissosIdRoute
+  '/compromissos': typeof CompromissosIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/calendario': typeof CalendarioRoute
+  '/conta': typeof ContaRoute
+  '/entradas': typeof EntradasRoute
+  '/compromissos/$id': typeof CompromissosIdRoute
+  '/compromissos/': typeof CompromissosIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/calendario'
+    | '/conta'
+    | '/entradas'
+    | '/compromissos/$id'
+    | '/compromissos/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/calendario'
+    | '/conta'
+    | '/entradas'
+    | '/compromissos/$id'
+    | '/compromissos'
+  id:
+    | '__root__'
+    | '/'
+    | '/calendario'
+    | '/conta'
+    | '/entradas'
+    | '/compromissos/$id'
+    | '/compromissos/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CalendarioRoute: typeof CalendarioRoute
+  ContaRoute: typeof ContaRoute
+  EntradasRoute: typeof EntradasRoute
+  CompromissosIdRoute: typeof CompromissosIdRoute
+  CompromissosIndexRoute: typeof CompromissosIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +117,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/calendario': {
+      id: '/calendario'
+      path: '/calendario'
+      fullPath: '/calendario'
+      preLoaderRoute: typeof CalendarioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/conta': {
+      id: '/conta'
+      path: '/conta'
+      fullPath: '/conta'
+      preLoaderRoute: typeof ContaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/entradas': {
+      id: '/entradas'
+      path: '/entradas'
+      fullPath: '/entradas'
+      preLoaderRoute: typeof EntradasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compromissos/': {
+      id: '/compromissos/'
+      path: '/compromissos'
+      fullPath: '/compromissos/'
+      preLoaderRoute: typeof CompromissosIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compromissos/$id': {
+      id: '/compromissos/$id'
+      path: '/compromissos/$id'
+      fullPath: '/compromissos/$id'
+      preLoaderRoute: typeof CompromissosIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CalendarioRoute: CalendarioRoute,
+  ContaRoute: ContaRoute,
+  EntradasRoute: EntradasRoute,
+  CompromissosIdRoute: CompromissosIdRoute,
+  CompromissosIndexRoute: CompromissosIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
