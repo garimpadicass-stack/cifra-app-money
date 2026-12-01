@@ -1,7 +1,7 @@
 export type Compromisso = {
   id: string; nome: string; destinatario: string | null; valor_parcela: number;
   total_parcelas: number; dia_vencimento: number; data_inicio: string; data_termino: string | null;
-  observacoes: string | null; encerrado: boolean; criado_em?: string;
+  observacoes: string | null; encerrado: boolean; topico_id?: string | null; criado_em?: string;
 };
 export type Situacao = "pendente" | "paga" | "atrasada";
 export type Parcela = {
@@ -10,6 +10,13 @@ export type Parcela = {
 };
 export type Entrada = { id: string; descricao: string; valor: number; data_recebimento: string; recorrente: boolean };
 export type Comprovante = { id: string; parcela_id: string; arquivo_path: string; nome_arquivo: string; enviado_em: string };
+export type Perfil = { user_id: string; apelido: string; data_nascimento: string; idioma: string; gastos_mensais: Record<string, number> | null; categorias_iniciadas: boolean };
+export type Topico = { id: string; nome: string };
+export type Categoria = { id: string; nome: string | null; chave: string | null };
+export type Gasto = { id: string; valor: number; data: string; categoria_id: string | null; descricao: string | null };
+export type Avulso = { id: string; descricao: string; valor: number; data: string; categoria_id: string | null };
+export type Reserva = { id: string; nome: string; meta: number; guardado: number; sugestao_mensal: number | null };
+export type ComprovanteOld = { id: string; parcela_id: string; arquivo_path: string; nome_arquivo: string; enviado_em: string };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const toISO = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -17,11 +24,11 @@ export const fromISO = (s: string) => { const [y, m, d] = s.slice(0, 10).split("
 export const todayISO = () => toISO(new Date());
 export const addDaysISO = (iso: string, n: number) => { const d = fromISO(iso); d.setDate(d.getDate() + n); return toISO(d); };
 
-const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-export const formatBRL = (v: number) => brl.format(Number(v) || 0);
+import { getLocale } from "./locale";
+export const formatBRL = (v: number) => new Intl.NumberFormat(getLocale(), { style: "currency", currency: "BRL" }).format(Number(v) || 0);
 export const formatSigned = (v: number, dir: "in" | "out") => `${dir === "in" ? "+" : "−"} ${formatBRL(Math.abs(v))}`;
-export const formatDate = (iso: string | null) => iso ? fromISO(iso).toLocaleDateString("pt-BR") : "—";
-export const formatLongDate = (d: Date) => d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+export const formatDate = (iso: string | null) => iso ? fromISO(iso).toLocaleDateString(getLocale()) : "—";
+export const formatLongDate = (d: Date) => d.toLocaleDateString(getLocale(), { weekday: "long", day: "numeric", month: "long" });
 
 /** A pending installment due before today is shown as overdue. */
 export function situacaoEfetiva(p: Pick<Parcela, "situacao" | "vencimento">, hoje = todayISO()): Situacao {

@@ -10,15 +10,23 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AvulsosRouteImport } from './routes/avulsos'
 import { Route as CalendarioRouteImport } from './routes/calendario'
 import { Route as ContaRouteImport } from './routes/conta'
 import { Route as EntradasRouteImport } from './routes/entradas'
+import { Route as PerfilRouteImport } from './routes/perfil'
+import { Route as ReservasRouteImport } from './routes/reservas'
 import { Route as CompromissosIndexRouteImport } from './routes/compromissos.index'
 import { Route as CompromissosIdRouteImport } from './routes/compromissos.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AvulsosRoute = AvulsosRouteImport.update({
+  id: '/avulsos',
+  path: '/avulsos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CalendarioRoute = CalendarioRouteImport.update({
@@ -36,6 +44,16 @@ const EntradasRoute = EntradasRouteImport.update({
   path: '/entradas',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PerfilRoute = PerfilRouteImport.update({
+  id: '/perfil',
+  path: '/perfil',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReservasRoute = ReservasRouteImport.update({
+  id: '/reservas',
+  path: '/reservas',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CompromissosIndexRoute = CompromissosIndexRouteImport.update({
   id: '/compromissos/',
   path: '/compromissos/',
@@ -49,26 +67,35 @@ const CompromissosIdRoute = CompromissosIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/avulsos': typeof AvulsosRoute
   '/calendario': typeof CalendarioRoute
   '/conta': typeof ContaRoute
   '/entradas': typeof EntradasRoute
+  '/perfil': typeof PerfilRoute
+  '/reservas': typeof ReservasRoute
   '/compromissos/$id': typeof CompromissosIdRoute
   '/compromissos/': typeof CompromissosIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/avulsos': typeof AvulsosRoute
   '/calendario': typeof CalendarioRoute
   '/conta': typeof ContaRoute
   '/entradas': typeof EntradasRoute
+  '/perfil': typeof PerfilRoute
+  '/reservas': typeof ReservasRoute
   '/compromissos/$id': typeof CompromissosIdRoute
   '/compromissos': typeof CompromissosIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/avulsos': typeof AvulsosRoute
   '/calendario': typeof CalendarioRoute
   '/conta': typeof ContaRoute
   '/entradas': typeof EntradasRoute
+  '/perfil': typeof PerfilRoute
+  '/reservas': typeof ReservasRoute
   '/compromissos/$id': typeof CompromissosIdRoute
   '/compromissos/': typeof CompromissosIndexRoute
 }
@@ -76,34 +103,46 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/avulsos'
     | '/calendario'
     | '/conta'
     | '/entradas'
+    | '/perfil'
+    | '/reservas'
     | '/compromissos/$id'
     | '/compromissos/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/avulsos'
     | '/calendario'
     | '/conta'
     | '/entradas'
+    | '/perfil'
+    | '/reservas'
     | '/compromissos/$id'
     | '/compromissos'
   id:
     | '__root__'
     | '/'
+    | '/avulsos'
     | '/calendario'
     | '/conta'
     | '/entradas'
+    | '/perfil'
+    | '/reservas'
     | '/compromissos/$id'
     | '/compromissos/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AvulsosRoute: typeof AvulsosRoute
   CalendarioRoute: typeof CalendarioRoute
   ContaRoute: typeof ContaRoute
   EntradasRoute: typeof EntradasRoute
+  PerfilRoute: typeof PerfilRoute
+  ReservasRoute: typeof ReservasRoute
   CompromissosIdRoute: typeof CompromissosIdRoute
   CompromissosIndexRoute: typeof CompromissosIndexRoute
 }
@@ -115,6 +154,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/avulsos': {
+      id: '/avulsos'
+      path: '/avulsos'
+      fullPath: '/avulsos'
+      preLoaderRoute: typeof AvulsosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/calendario': {
@@ -138,6 +184,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EntradasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/perfil': {
+      id: '/perfil'
+      path: '/perfil'
+      fullPath: '/perfil'
+      preLoaderRoute: typeof PerfilRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reservas': {
+      id: '/reservas'
+      path: '/reservas'
+      fullPath: '/reservas'
+      preLoaderRoute: typeof ReservasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/compromissos/': {
       id: '/compromissos/'
       path: '/compromissos'
@@ -157,9 +217,12 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AvulsosRoute: AvulsosRoute,
   CalendarioRoute: CalendarioRoute,
   ContaRoute: ContaRoute,
   EntradasRoute: EntradasRoute,
+  PerfilRoute: PerfilRoute,
+  ReservasRoute: ReservasRoute,
   CompromissosIdRoute: CompromissosIdRoute,
   CompromissosIndexRoute: CompromissosIndexRoute,
 }
