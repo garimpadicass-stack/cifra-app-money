@@ -18,6 +18,7 @@ import { Route as PerfilRouteImport } from './routes/perfil'
 import { Route as ReservasRouteImport } from './routes/reservas'
 import { Route as CompromissosIndexRouteImport } from './routes/compromissos.index'
 import { Route as CompromissosIdRouteImport } from './routes/compromissos.$id'
+import { Route as CompromissosTopicoIdRouteImport } from './routes/compromissos.topico.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -64,6 +65,11 @@ const CompromissosIdRoute = CompromissosIdRouteImport.update({
   path: '/compromissos/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CompromissosTopicoIdRoute = CompromissosTopicoIdRouteImport.update({
+  id: '/compromissos/topico/$id',
+  path: '/compromissos/topico/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -75,6 +81,7 @@ export interface FileRoutesByFullPath {
   '/reservas': typeof ReservasRoute
   '/compromissos/$id': typeof CompromissosIdRoute
   '/compromissos/': typeof CompromissosIndexRoute
+  '/compromissos/topico/$id': typeof CompromissosTopicoIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -86,6 +93,7 @@ export interface FileRoutesByTo {
   '/reservas': typeof ReservasRoute
   '/compromissos/$id': typeof CompromissosIdRoute
   '/compromissos': typeof CompromissosIndexRoute
+  '/compromissos/topico/$id': typeof CompromissosTopicoIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -98,6 +106,7 @@ export interface FileRoutesById {
   '/reservas': typeof ReservasRoute
   '/compromissos/$id': typeof CompromissosIdRoute
   '/compromissos/': typeof CompromissosIndexRoute
+  '/compromissos/topico/$id': typeof CompromissosTopicoIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -111,6 +120,7 @@ export interface FileRouteTypes {
     | '/reservas'
     | '/compromissos/$id'
     | '/compromissos/'
+    | '/compromissos/topico/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -122,6 +132,7 @@ export interface FileRouteTypes {
     | '/reservas'
     | '/compromissos/$id'
     | '/compromissos'
+    | '/compromissos/topico/$id'
   id:
     | '__root__'
     | '/'
@@ -133,6 +144,7 @@ export interface FileRouteTypes {
     | '/reservas'
     | '/compromissos/$id'
     | '/compromissos/'
+    | '/compromissos/topico/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -145,6 +157,7 @@ export interface RootRouteChildren {
   ReservasRoute: typeof ReservasRoute
   CompromissosIdRoute: typeof CompromissosIdRoute
   CompromissosIndexRoute: typeof CompromissosIndexRoute
+  CompromissosTopicoIdRoute: typeof CompromissosTopicoIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -212,6 +225,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CompromissosIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/compromissos/topico/$id': {
+      id: '/compromissos/topico/$id'
+      path: '/compromissos/topico/$id'
+      fullPath: '/compromissos/topico/$id'
+      preLoaderRoute: typeof CompromissosTopicoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -225,6 +245,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReservasRoute: ReservasRoute,
   CompromissosIdRoute: CompromissosIdRoute,
   CompromissosIndexRoute: CompromissosIndexRoute,
+  CompromissosTopicoIdRoute: CompromissosTopicoIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

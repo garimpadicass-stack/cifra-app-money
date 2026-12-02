@@ -144,7 +144,7 @@ function TopMenu() {
   );
 }
 
-export function PageHeader({ title, subtitle, action, back }: { title: string; subtitle?: string; action?: ReactNode; back?: ReactNode }) {
+export function PageHeader({ title, subtitle, action, back }: { title: string; subtitle?: string | undefined; action?: ReactNode; back?: ReactNode }) {
   return (
     <header className="bg-brand px-5 pb-8 pt-safe text-brand-foreground">
       <div className="flex items-center justify-between gap-3 pt-4">

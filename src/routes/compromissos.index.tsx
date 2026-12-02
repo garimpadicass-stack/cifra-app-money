@@ -1,55 +1,57 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { toast } from "sonner";
+import { ChevronRight, FolderPlus } from "lucide-react";
 import { PageHeader } from "@/components/cifra/AppShell";
-import { CompromissoForm } from "@/components/cifra/CompromissoForm";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import { useCompromissos, useParcelas, useRefresh } from "@/lib/queries";
-import { formatBRL, formatDate, resumoCompromisso, situacaoEfetiva } from "@/lib/finance";
+import { Input } from "@/components/ui/input";
+import { supabase } from "@/lib/supabase";
+import { useCompromissos, useParcelas, useRefresh, useTopicos } from "@/lib/queries";
+import { resumoTopico } from "@/lib/topicos";
+import { formatBRL, todayISO } from "@/lib/finance";
+import { t } from "@/lib/i18n";
 
 export const Route = createFileRoute("/compromissos/")({
-  head: () => ({ meta: [{ title: "Compromissos · Cifra App" }, { name: "description", content: "Suas dívidas e parcelas em um só lugar." }, { property: "og:title", content: "Compromissos · Cifra App" }, { property: "og:description", content: "Suas dívidas e parcelas." }] }),
+  head: () => ({ meta: [{ title: "Compromissos · Cifra App" }, { name: "description", content: "Seus compromissos organizados por tópicos." }, { property: "og:title", content: "Compromissos · Cifra App" }, { property: "og:description", content: "Seus compromissos organizados por tópicos." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Lista,
 });
 
 function Lista() {
-  const { data: comps = [], isLoading } = useCompromissos(); const { data: parcelas = [] } = useParcelas();
-  const [open, setOpen] = useState(false); const refresh = useRefresh(); const nav = useNavigate();
-  const [verEnc, setVerEnc] = useState(false);
-  const lista = comps.filter((c) => verEnc || !c.encerrado);
+  const { data: comps = [] } = useCompromissos(); const { data: parcelas = [] } = useParcelas(); const { data: topicos = [], isLoading } = useTopicos();
+  const refresh = useRefresh(); const [nome, setNome] = useState(""); const [novo, setNovo] = useState(false);
+  const hoje = todayISO();
+  const ids = new Set(topicos.map((x) => x.id));
+  const semTopico = comps.filter((c) => !c.topico_id || !ids.has(c.topico_id));
+  const grupos = [...topicos.map((tp) => ({ id: tp.id, nome: tp.nome, cs: comps.filter((c) => c.topico_id === tp.id) })),
+    ...(semTopico.length ? [{ id: "sem", nome: t("topico.sem"), cs: semTopico }] : [])];
+  async function criar(e: React.FormEvent) {
+    e.preventDefault(); if (!nome.trim()) return;
+    const { error } = await supabase.from("topicos").insert({ nome: nome.trim() }); if (error) return void toast.error(error.message);
+    setNome(""); setNovo(false); refresh();
+  }
   return (
     <>
-      <PageHeader title="Compromissos" subtitle={`${comps.filter((c) => !c.encerrado).length} ativos`} action={
-        <Button onClick={() => setOpen(true)} className="rounded-full bg-mint text-mint-foreground hover:bg-mint/90"><Plus />Novo</Button>} />
+      <PageHeader title={t("nav.compromissos")} subtitle={t("topico.ativos", { n: topicos.length })} action={
+        <Button onClick={() => setNovo(!novo)} className="rounded-full bg-mint text-mint-foreground hover:bg-mint/90"><FolderPlus />{t("topico.novo")}</Button>} />
       <div className="-mt-5 space-y-3 px-4">
-        {isLoading && <p className="card-soft p-6 text-center text-sm text-muted-foreground">Carregando…</p>}
-        {!isLoading && !lista.length && <p className="card-soft p-6 text-center text-sm text-muted-foreground">Nenhum compromisso ainda. Toque em “Novo”.</p>}
-        {lista.map((c) => {
-          const ps = parcelas.filter((p) => p.compromisso_id === c.id); const r = resumoCompromisso(ps);
-          const atras = ps.filter((p) => situacaoEfetiva(p) === "atrasada").length;
+        {novo && <form onSubmit={criar} className="card-soft flex gap-2 p-3"><Input autoFocus value={nome} onChange={(e) => setNome(e.target.value)} placeholder={t("topico.ex")} aria-label={t("topico.nome")} /><Button type="submit">{t("common.salvar")}</Button></form>}
+        {isLoading && <p className="card-soft p-6 text-center text-sm text-muted-foreground">{t("common.carregando")}</p>}
+        {!isLoading && !grupos.length && <p className="card-soft p-6 text-center text-sm text-muted-foreground">{t("topico.nenhum")}</p>}
+        {grupos.map((g) => {
+          const r = resumoTopico(g.cs, parcelas, hoje);
           return (
-            <Link key={c.id} to="/compromissos/$id" params={{ id: c.id }} className="card-soft block p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0"><p className="truncate font-semibold">{c.nome}{c.encerrado && <span className="ml-2 text-xs font-normal text-muted-foreground">(encerrado)</span>}</p>
-                  <p className="truncate text-sm text-muted-foreground">{c.destinatario || "—"}</p></div>
-                <div className="text-right"><p className="font-semibold tabular-nums text-expense">− {formatBRL(c.valor_parcela)}</p><p className="text-xs text-muted-foreground">por parcela</p></div>
+            <Link key={g.id} to="/compromissos/topico/$id" params={{ id: g.id }} className="card-soft flex items-center gap-3 p-4">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">{g.nome}</p>
+                <p className="text-xs text-muted-foreground">{t("topico.qtd", { n: g.cs.filter((c) => !c.encerrado).length })}</p>
+                {r.atraso && <p className="mt-1 text-xs font-semibold text-warning">⚠ {t("topico.atraso")}</p>}
               </div>
-              <Progress value={r.pct * 100} className="mt-3 h-2" aria-label="Progresso" />
-              <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-                <span>{r.pagas} pagas · {r.faltam} faltam{atras ? <span className="font-semibold text-warning"> · ⚠ {atras} atrasada{atras > 1 ? "s" : ""}</span> : null}</span>
-                <span>{formatDate(c.data_inicio)} → {formatDate(c.data_termino)}</span>
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                <div className="rounded-xl bg-muted p-2"><p className="text-xs text-muted-foreground">Já pago</p><p className="font-semibold tabular-nums">{formatBRL(r.totalPago)}</p></div>
-                <div className="rounded-xl bg-muted p-2"><p className="text-xs text-muted-foreground">Falta pagar</p><p className="font-semibold tabular-nums">{formatBRL(r.totalFalta)}</p></div>
-              </div>
+              <div className="text-right"><p className="text-xs text-muted-foreground">{t("topico.aPagarMes")}</p><p className="font-semibold tabular-nums text-expense">− {formatBRL(r.aPagar)}</p></div>
+              <ChevronRight className="size-4 text-muted-foreground" />
             </Link>
           );
         })}
-        {comps.some((c) => c.encerrado) && <Button variant="ghost" className="w-full" onClick={() => setVerEnc(!verEnc)}>{verEnc ? "Ocultar encerrados" : "Mostrar encerrados"}</Button>}
       </div>
-      {open && <CompromissoForm open={open} onOpenChange={setOpen} onSaved={(id) => { refresh(); nav({ to: "/compromissos/$id", params: { id } }); }} />}
     </>
   );
 }
