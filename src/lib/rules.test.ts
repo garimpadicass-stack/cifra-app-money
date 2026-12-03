@@ -26,3 +26,19 @@ describe("Cifra v2 rules", () => {
     expect(sugestaoReserva(5000, 1000, 800)).toBe(200);
   });
 });
+
+import { saldoConfirmado } from "./rules";
+import { resumoTopico } from "./topicos";
+describe("Cifra v3 rules", () => {
+  it("balance starts at zero and only moves with confirmations", () => {
+    expect(saldoConfirmado([])).toBe(0);
+    expect(saldoConfirmado([{ tipo: "entrada", valor: 3000 }, { tipo: "saida", valor: 1200 }])).toBe(1800);
+    expect(saldoConfirmado([{ tipo: "saida", valor: 50 }])).toBe(-50);
+  });
+  it("topic month amount sums every installment due this month, paid or not, never other months", () => {
+    const c = { id: "c", nome: "x", destinatario: null, valor_parcela: 100, total_parcelas: 3, dia_vencimento: 5, data_inicio: "2026-12-01", data_termino: null, observacoes: null, encerrado: false, topico_id: "t" };
+    const p = (id: string, cid: string, v: string, valor: number, situacao: "paga" | "pendente") => ({ id, compromisso_id: cid, numero: 1, vencimento: v, valor, situacao, data_pagamento: null });
+    const r = resumoTopico([c, { ...c, id: "d" }] as never, [p("1", "c", "2026-12-05", 100, "paga"), p("2", "d", "2026-12-20", 250, "pendente"), p("3", "c", "2027-01-05", 100, "pendente")], "2026-12-03");
+    expect(r.aPagar).toBe(350);
+  });
+});

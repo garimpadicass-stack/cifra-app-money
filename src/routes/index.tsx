@@ -1,24 +1,19 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Pencil, Plus, Trash2, X, Check } from "lucide-react";
+import { Check, Pencil } from "lucide-react";
 import { PageHeader } from "@/components/cifra/AppShell";
-import { MovList, type Mov } from "@/components/cifra/Items";
-import { F } from "@/components/cifra/CompromissoForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { supabase } from "@/lib/supabase";
-import { useAvulsos, useCategorias, useCompromissos, useEntradas, useGastos, useParcelas, usePerfil, useRefresh } from "@/lib/queries";
-import { movimentosDoDia } from "@/lib/movimentos";
-import { saldoAtual, metaDiaria, diasNoMes } from "@/lib/rules";
-import { formatBRL, formatLongDate, todayISO } from "@/lib/finance";
-import { QUIZ, nomeCategoria, useMetaDiaria } from "@/lib/meta";
-import { t, type Key } from "@/lib/i18n";
+import { useCompromissos, useConfirmacoes, useEntradas, useParcelas, usePerfil, useRefresh, useReservas } from "@/lib/queries";
+import { saldoConfirmado } from "@/lib/rules";
+import { entradaNoDia, formatBRL, formatDate, formatLongDate, situacaoEfetiva, todayISO, type Entrada, type Parcela } from "@/lib/finance";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
-  head: () => ({ meta: [{ title: "Hoje · Cifra App" }, { name: "description", content: "Saldo atual, gastos do dia e meta diária." }, { property: "og:title", content: "Hoje · Cifra App" }, { property: "og:description", content: "Saldo atual, gastos do dia e meta diária." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Hoje · Cifra App" }, { name: "description", content: "Saldo atual, parcelas e entradas de hoje e do mês." }, { property: "og:title", content: "Hoje · Cifra App" }, { property: "og:description", content: "Saldo atual, parcelas e entradas do mês." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Hoje,
 });
 
@@ -29,12 +24,30 @@ function saudacao(nome: string) {
 
 function Hoje() {
   const { data: parcelas = [] } = useParcelas(); const { data: comps = [] } = useCompromissos(); const { data: entradas = [] } = useEntradas();
-  const { data: avulsos = [] } = useAvulsos(); const { data: gastos = [] } = useGastos(); const { data: perfil } = usePerfil();
-  const hoje = todayISO();
-  const saldo = saldoAtual(hoje, entradas, parcelas, avulsos, gastos);
-  const doDia: Mov[] = [...movimentosDoDia(hoje, parcelas, comps, entradas),
-    ...avulsos.filter((a) => a.data === hoje).map((a): Mov => ({ key: "a" + a.id, tipo: "out", titulo: a.descricao, sub: t("mov.avulso"), valor: Number(a.valor), data: hoje }))];
-  const atrasadas = parcelas.filter((p) => p.situacao !== "paga" && p.vencimento < hoje && !comps.find((c) => c.id === p.compromisso_id)?.encerrado).length;
+  const { data: confs = [] } = useConfirmacoes(); const { data: perfil } = usePerfil(); const { data: reservas = [] } = useReservas();
+  const refresh = useRefresh();
+  const hoje = todayISO(); const mes = hoje.slice(0, 7);
+  const saldo = saldoConfirmado(confs);
+  const ativos = new Set(comps.filter((c) => !c.encerrado).map((c) => c.id));
+  const nomeComp = (p: Parcela) => comps.find((c) => c.id === p.compromisso_id)?.nome ?? "";
+  const parcHoje = parcelas.filter((p) => p.vencimento === hoje && ativos.has(p.compromisso_id));
+  const entHoje = entradas.filter((e) => entradaNoDia(e, hoje));
+  const parcMes = parcelas.filter((p) => p.vencimento.startsWith(mes) && ativos.has(p.compromisso_id));
+  const dias = Array.from({ length: 31 }, (_, i) => `${mes}-${String(i + 1).padStart(2, "0")}`);
+  const entMes = entradas.flatMap((e) => dias.filter((d) => entradaNoDia(e, d)).map((d) => ({ e, d })));
+  const confirmado = (id: string, d: string) => confs.some((c) => c.origem_id === id && c.data === d);
+  const emerg = reservas.find((r) => /emerg/i.test(r.nome));
+
+  async function confEntrada(e: Entrada) {
+    const { error } = await supabase.from("confirmacoes").insert({ tipo: "entrada", origem_id: e.id, data: hoje, valor: Number(e.valor) });
+    if (error) return void toast.error(error.message); refresh();
+  }
+  async function confParcela(p: Parcela) {
+    const { error } = await supabase.from("parcelas").update({ situacao: "paga", data_pagamento: hoje }).eq("id", p.id);
+    if (error) return void toast.error(error.message);
+    const r = await supabase.from("confirmacoes").insert({ tipo: "saida", origem_id: p.id, data: hoje, valor: Number(p.valor) });
+    if (r.error) toast.error(r.error.message); refresh();
+  }
 
   return (
     <>
@@ -43,115 +56,62 @@ function Hoje() {
         <section className="card-soft p-4">
           <p className="text-xs text-muted-foreground">{t("home.saldo")}</p>
           <p className={cn("mt-1 text-3xl font-bold tabular-nums", saldo < 0 ? "text-expense" : "text-foreground")}>{saldo < 0 ? "− " : ""}{formatBRL(Math.abs(saldo))}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t("h.saldoInfo")}</p>
         </section>
-        {atrasadas > 0 && <Link to="/compromissos" className="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm font-medium text-warning">⚠ {t("home.atrasadas", { n: atrasadas })}</Link>}
-        {doDia.length > 0 && <section className="card-soft px-4 pt-4 pb-1"><h2 className="font-semibold">{t("home.doDia")}</h2><MovList items={doDia} empty="" /></section>}
-        <Gastos />
+        {parcHoje.length > 0 && <Bloco titulo={t("h.parcHoje")}>{parcHoje.map((p) => (
+          <Linha key={p.id} titulo={nomeComp(p)} sub={`${p.numero}`} valor={Number(p.valor)} dir="out" ok={p.situacao === "paga"} onOk={() => confParcela(p)} />))}</Bloco>}
+        {entHoje.length > 0 && <Bloco titulo={t("h.entHoje")}>{entHoje.map((e) => (
+          <Linha key={e.id} titulo={e.descricao} valor={Number(e.valor)} dir="in" ok={confirmado(e.id, hoje)} onOk={() => confEntrada(e)} />))}</Bloco>}
+        <Bloco titulo={t("h.parcMes")} total={parcMes.reduce((s, p) => s + Number(p.valor), 0)} dir="out">
+          {!parcMes.length && <Vazio />}
+          {parcMes.map((p) => <Linha key={p.id} titulo={nomeComp(p)} sub={`${formatDate(p.vencimento)} · ${t(`status.${situacaoEfetiva(p, hoje)}`)}`} valor={Number(p.valor)} dir="out" />)}
+        </Bloco>
+        <Bloco titulo={t("h.entMes")} total={entMes.reduce((s, x) => s + Number(x.e.valor), 0)} dir="in">
+          {!entMes.length && <Vazio />}
+          {entMes.map(({ e, d }) => <Linha key={e.id + d} titulo={e.descricao} sub={formatDate(d)} valor={Number(e.valor)} dir="in" ok={confirmado(e.id, d)} />)}
+        </Bloco>
+        <div className="grid grid-cols-2 gap-3">
+          <Link to="/reservas" className="card-soft p-4"><p className="text-xs text-muted-foreground">{t("h.emerg")}</p><p className="mt-1 text-lg font-bold tabular-nums">{formatBRL(Number(emerg?.guardado ?? 0))}</p></Link>
+          <Investimentos valor={Number(perfil?.investimentos ?? 0)} userId={perfil?.user_id} />
+        </div>
       </div>
     </>
   );
 }
 
-function Gastos() {
-  const { data: gastos = [] } = useGastos(); const { data: cats = [] } = useCategorias(); const refresh = useRefresh();
-  const { meta } = useMetaDiaria();
-  const hoje = todayISO();
-  const doDia = gastos.filter((g) => g.data === hoje);
-  const total = doDia.reduce((s, g) => s + Number(g.valor), 0);
-  const [valor, setValor] = useState(""); const [desc, setDesc] = useState(""); const [cat, setCat] = useState<string | null>(null);
-  const [editCat, setEditCat] = useState(false); const [nova, setNova] = useState(""); const [quiz, setQuiz] = useState(false);
-  const estourou = meta !== null && total > meta;
-
-  async function add(e: React.FormEvent) {
-    e.preventDefault(); const v = Number(valor.replace(",", "."));
-    if (!(v > 0)) return void toast.error(t("common.valorInvalido"));
-    const { error } = await supabase.from("gastos_diarios").insert({ valor: v, data: hoje, categoria_id: cat, descricao: desc || null });
-    if (error) return void toast.error(error.message);
-    toast.success(t("gasto.salvo")); setValor(""); setDesc(""); refresh();
-  }
-  async function del(id: string) { const { error } = await supabase.from("gastos_diarios").delete().eq("id", id); if (error) toast.error(error.message); else refresh(); }
-  async function addCat() {
-    if (!nova.trim()) return;
-    const { error } = await supabase.from("categorias").insert({ nome: nova.trim() }); if (error) return void toast.error(error.message);
-    setNova(""); refresh();
-  }
-  async function delCat(id: string) { const { error } = await supabase.from("categorias").delete().eq("id", id); if (error) toast.error(error.message); else { if (cat === id) setCat(null); refresh(); } }
-
+function Vazio() { return <p className="py-3 text-sm text-muted-foreground">{t("h.nadaMes")}</p>; }
+function Bloco({ titulo, total, dir, children }: { titulo: string; total?: number; dir?: "in" | "out"; children: React.ReactNode }) {
   return (
-    <section className="card-soft space-y-4 p-4">
-      <h2 className="font-semibold">{t("gasto.title")}</h2>
-      {meta === null ? (
-        <div className="rounded-xl bg-accent p-3 text-sm text-accent-foreground"><p>{t("x.semInfo")}</p>
-          <Button size="sm" className="mt-2 rounded-full" onClick={() => setQuiz(true)}>{t("gasto.semMeta")}</Button></div>
-      ) : (
-        <div>
-          <div className="flex justify-between text-sm"><span>{t("gasto.gastoHoje")}: <b className="tabular-nums">{formatBRL(total)}</b></span><span className="text-muted-foreground">{t("gasto.meta")}: {formatBRL(meta)}</span></div>
-          <div className="mt-2 h-3 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={Math.round(total)} aria-valuemax={Math.round(meta)} aria-label={t("gasto.meta")}>
-            <div className={cn("h-full rounded-full transition-all", estourou ? "bg-expense" : "bg-primary")} style={{ width: `${Math.min(100, meta > 0 ? (total / meta) * 100 : 100)}%` }} />
-          </div>
-          <p className={cn("mt-1 text-xs font-medium", estourou ? "text-expense" : "text-muted-foreground")}>
-            {estourou ? `⚠ ${t("gasto.estourou", { v: formatBRL(total - meta) })}` : t("gasto.restante", { v: formatBRL(meta - total) })}
-          </p>
-          <button type="button" onClick={() => setQuiz(true)} className="mt-1 text-xs font-semibold text-primary">{t("gasto.refazer")}</button>
-        </div>
-      )}
-      <form onSubmit={add} className="space-y-3">
-        <div className="flex items-center justify-between"><p className="text-sm font-medium">{t("gasto.categoria")}</p>
-          <button type="button" onClick={() => setEditCat(!editCat)} aria-label={t("cat.editar")} className="grid size-8 place-items-center rounded-full hover:bg-muted">{editCat ? <Check className="size-4" /> : <Pencil className="size-4" />}</button></div>
-        <div className="flex flex-wrap gap-2">
-          {cats.map((c) => (
-            <span key={c.id} className="relative">
-              <button type="button" onClick={() => setCat(cat === c.id ? null : c.id)} aria-pressed={cat === c.id}
-                className={cn("rounded-full border px-3 py-1.5 text-sm", cat === c.id ? "border-primary bg-primary text-primary-foreground" : "bg-card")}>{nomeCategoria(c)}</button>
-              {editCat && <button type="button" onClick={() => delCat(c.id)} aria-label={t("cat.remover", { n: nomeCategoria(c) })} className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-destructive text-destructive-foreground"><X className="size-3" /></button>}
-            </span>
-          ))}
-        </div>
-        {editCat && <div className="flex gap-2"><Input value={nova} onChange={(e) => setNova(e.target.value)} placeholder={t("cat.nova")} /><Button type="button" variant="outline" onClick={addCat}><Plus />{t("cat.add")}</Button></div>}
-        <div className="grid grid-cols-2 gap-3">
-          <Input inputMode="decimal" required value={valor} onChange={(e) => setValor(e.target.value)} placeholder="R$ 0,00" aria-label={t("common.valor")} />
-          <Input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={t("gasto.descricao")} />
-        </div>
-        <Button type="submit" className="h-11 w-full rounded-xl"><Plus />{t("gasto.registrar")}</Button>
-      </form>
-      <div className="divide-y">
-        {!doDia.length && <p className="py-3 text-center text-sm text-muted-foreground">{t("gasto.nenhum")}</p>}
-        {doDia.map((g) => (
-          <div key={g.id} className="flex items-center gap-3 py-2.5">
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{nomeCategoria(cats.find((c) => c.id === g.categoria_id))}</p>{g.descricao && <p className="truncate text-xs text-muted-foreground">{g.descricao}</p>}</div>
-            <span className="font-semibold tabular-nums text-expense">− {formatBRL(g.valor)}</span>
-            <Button size="icon" variant="ghost" aria-label={t("common.excluir")} onClick={() => del(g.id)}><Trash2 className="size-4" /></Button>
-          </div>
-        ))}
-      </div>
-      {quiz && <Quiz open={quiz} onOpenChange={setQuiz} />}
+    <section className="card-soft px-4 pt-4 pb-1">
+      <h2 className="flex justify-between font-semibold"><span>{titulo}</span>{total != null && total > 0 && <span className={cn("tabular-nums", dir === "in" ? "text-income" : "text-expense")}>{dir === "in" ? "+" : "−"} {formatBRL(total)}</span>}</h2>
+      <div className="divide-y">{children}</div>
     </section>
   );
 }
-
-function Quiz({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { data: perfil } = usePerfil(); const { fixos } = useMetaDiaria(); const refresh = useRefresh();
-  const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(QUIZ.map((k) => [k, perfil?.gastos_mensais?.[k] ? String(perfil.gastos_mensais[k]) : ""])));
-  const nums = Object.fromEntries(QUIZ.map((k) => [k, Number((v[k] ?? "").replace(",", ".")) || 0]));
-  const soma = Object.values(nums).reduce((s, x) => s + x, 0);
-  const d = new Date(); const meta = metaDiaria(soma, fixos, diasNoMes(d.getFullYear(), d.getMonth()));
-  async function salvar() {
-    if (!perfil) return;
-    const { error } = await supabase.from("perfis").update({ gastos_mensais: nums }).eq("user_id", perfil.user_id);
-    if (error) return void toast.error(t("x.erroPerfil"));
-    refresh(); onOpenChange(false);
+function Linha({ titulo, sub, valor, dir, ok, onOk }: { titulo: string; sub?: string; valor: number; dir: "in" | "out"; ok?: boolean; onOk?: () => void }) {
+  return (
+    <div className="flex items-center gap-3 py-3">
+      <div className="min-w-0 flex-1"><p className="truncate font-medium">{titulo}</p>{sub && <p className="text-xs text-muted-foreground">{sub}</p>}</div>
+      <span className={cn("font-semibold tabular-nums", dir === "in" ? "text-income" : "text-expense")}>{dir === "in" ? "+" : "−"} {formatBRL(valor)}</span>
+      {onOk && (ok ? <span className="flex items-center gap-1 text-xs text-income"><Check className="size-4" />{t("h.confirmado")}</span>
+        : <Button size="sm" onClick={onOk}>{t("h.confirmar")}</Button>)}
+    </div>
+  );
+}
+function Investimentos({ valor, userId }: { valor: number; userId: string | undefined }) {
+  const refresh = useRefresh(); const [edit, setEdit] = useState(false); const [v, setV] = useState("");
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault(); const n = Number(v.replace(",", "."));
+    if (!(n >= 0) || !userId) return void toast.error(t("common.valorInvalido"));
+    const { error } = await supabase.from("perfis").update({ investimentos: n }).eq("user_id", userId);
+    if (error) return void toast.error(error.message); setEdit(false); refresh();
   }
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="max-h-[92vh] overflow-y-auto rounded-t-3xl">
-        <SheetHeader><SheetTitle>{t("quiz.title")}</SheetTitle></SheetHeader>
-        <div className="space-y-3 px-4 pb-8">
-          <p className="text-sm text-muted-foreground">{t("quiz.desc")}</p>
-          {QUIZ.map((k) => <F key={k} l={t(`quiz.${k}` as Key)} id={"q" + k}><Input id={"q" + k} inputMode="decimal" value={v[k] ?? ""} onChange={(e) => setV({ ...v, [k]: e.target.value })} placeholder="0,00" /></F>)}
-          {soma > 0 && <div className="rounded-xl bg-accent p-3 text-sm text-accent-foreground"><p className="font-medium">{t("quiz.resultado", { v: formatBRL(meta) })}</p>{fixos > 0 && <p className="mt-1 text-xs">{t("quiz.descontado", { v: formatBRL(fixos) })}</p>}</div>}
-          <Button className="h-12 w-full rounded-xl" disabled={soma <= 0} onClick={salvar}>{t("quiz.salvar")}</Button>
-        </div>
-      </SheetContent>
-    </Sheet>
+    <div className="card-soft p-4">
+      <p className="flex items-center justify-between text-xs text-muted-foreground">{t("h.invest")}
+        <button type="button" aria-label={t("common.editar")} onClick={() => { setV(String(valor)); setEdit(!edit); }}><Pencil className="size-3.5" /></button></p>
+      {edit ? <form onSubmit={salvar} className="mt-1 flex gap-1"><Input autoFocus inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} className="h-8" /><Button size="sm" type="submit"><Check className="size-4" /></Button></form>
+        : <p className="mt-1 text-lg font-bold tabular-nums">{formatBRL(valor)}</p>}
+    </div>
   );
 }

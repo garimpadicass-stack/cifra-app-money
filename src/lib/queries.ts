@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import type { Avulso, Categoria, Compromisso, Comprovante, Entrada, Gasto, Parcela, Perfil, Reserva, Topico } from "./finance";
+import type { Avulso, Categoria, Confirmacao, Compromisso, Comprovante, Entrada, Gasto, Parcela, Perfil, Reserva, Topico } from "./finance";
 
 async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await p; if (error) throw new Error(error.message); return (data ?? []) as T;
@@ -18,5 +18,6 @@ export const usePerfil = () => useQuery({ queryKey: ["perfil"], queryFn: async (
   const { data, error } = await supabase.from("perfis").select("*").maybeSingle();
   if (error) throw new Error(error.message); return data as Perfil | null;
 } });
+export const useConfirmacoes = () => useQuery({ queryKey: ["confirmacoes"], queryFn: () => q<Confirmacao[]>(supabase.from("confirmacoes").select("*")) });
 export function useRefresh() { const qc = useQueryClient(); return () => qc.invalidateQueries(); }
 export const SUGESTOES = ["mercado", "lazer", "transporte", "alimentacao", "saude", "casa", "outros"] as const;

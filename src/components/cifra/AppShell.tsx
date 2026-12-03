@@ -3,7 +3,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { CalendarDays, Home, ListChecks, Menu, PiggyBank, Receipt, LogOut, Moon, UserRound, Languages } from "lucide-react";
+import { CalendarDays, Home, ListChecks, Menu, PiggyBank, LogOut, Moon, UserRound, Languages } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { LangProvider, t, useLang } from "@/lib/i18n";
 import { FLAGS, isLang, type Lang } from "@/lib/locale";
@@ -74,7 +74,6 @@ const items = [
   { to: "/", k: "nav.hoje", icon: Home },
   { to: "/calendario", k: "nav.calendario", icon: CalendarDays },
   null,
-  { to: "/avulsos", k: "nav.avulsos", icon: Receipt },
   { to: "/compromissos", k: "nav.compromissos", icon: ListChecks },
   { to: "/reservas", k: "nav.reservas", icon: PiggyBank },
 ] as const;
@@ -84,8 +83,8 @@ function BottomNav() {
   const idx = items.findIndex((i) => i && (i.to === "/" ? path === "/" : path.startsWith(i.to)));
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 bg-brand pb-safe text-brand-foreground">
-      <ul className="relative mx-auto grid max-w-md grid-cols-6">
-        {idx >= 0 && <span aria-hidden className="absolute top-0 h-0.5 w-[16.666%] rounded-full bg-mint transition-[left] duration-300 ease-out" style={{ left: `${(idx * 100) / 6}%` }} />}
+      <ul className="relative mx-auto grid max-w-md grid-cols-5">
+        {idx >= 0 && <span aria-hidden className="absolute top-0 h-0.5 w-[20%] rounded-full bg-mint transition-[left] duration-300 ease-out" style={{ left: `${(idx * 100) / 5}%` }} />}
         {items.map((it, i) => it === null ? (
           <li key="ai" className="flex items-center justify-center">
             <button type="button" onClick={() => toast(t("soon"), { description: t("soon.desc") })} aria-label={`${t("nav.assistente")} · ${t("soon")}`}

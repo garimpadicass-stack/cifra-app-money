@@ -93,3 +93,8 @@ export function rendaMedia(entradas: Entrada[], ano: number, mes: number, n = 3)
   for (let i = 0; i < n; i++) { const d = new Date(ano, mes - i, 1); t += entradasDoMes(entradas, d.getFullYear(), d.getMonth()); }
   return t / n;
 }
+
+/** Balance = confirmed income − confirmed outflows. Starts at 0; projections never change it. */
+export function saldoConfirmado(confs: { tipo: "entrada" | "saida"; valor: number }[]): number {
+  return Math.round(confs.reduce((s, c) => s + (c.tipo === "entrada" ? 1 : -1) * Number(c.valor), 0) * 100) / 100;
+}

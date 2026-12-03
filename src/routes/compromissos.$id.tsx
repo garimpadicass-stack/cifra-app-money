@@ -34,11 +34,13 @@ function Detalhe() {
   async function confirmarPagamento() {
     if (!pagar) return;
     const { error } = await supabase.from("parcelas").update({ situacao: "paga", data_pagamento: dataPag }).eq("id", pagar.id);
+    if (!error) await supabase.from("confirmacoes").upsert({ tipo: "saida", origem_id: pagar.id, data: dataPag, valor: Number(pagar.valor) }, { onConflict: "user_id,origem_id,data" });
     if (error) return void toast.error(error.message);
     toast.success(`Parcela ${pagar.numero} marcada como paga`); setPagar(null); refresh();
   }
   async function desfazer(p: Parcela) {
     const { error } = await supabase.from("parcelas").update({ situacao: "pendente", data_pagamento: null }).eq("id", p.id);
+    await supabase.from("confirmacoes").delete().eq("origem_id", p.id);
     if (error) toast.error(error.message); else refresh();
   }
   async function anexar(p: Parcela, file: File) {

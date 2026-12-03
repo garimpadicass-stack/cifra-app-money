@@ -10,7 +10,8 @@ export type Parcela = {
 };
 export type Entrada = { id: string; descricao: string; valor: number; data_recebimento: string; recorrente: boolean };
 export type Comprovante = { id: string; parcela_id: string; arquivo_path: string; nome_arquivo: string; enviado_em: string };
-export type Perfil = { user_id: string; apelido: string; data_nascimento: string; idioma: string; gastos_mensais: Record<string, number> | null; categorias_iniciadas: boolean };
+export type Perfil = { user_id: string; apelido: string; data_nascimento: string; idioma: string; gastos_mensais: Record<string, number> | null; categorias_iniciadas: boolean; investimentos?: number | null };
+export type Confirmacao = { id: string; tipo: "entrada" | "saida"; origem_id: string; data: string; valor: number };
 export type Topico = { id: string; nome: string };
 export type Categoria = { id: string; nome: string | null; chave: string | null };
 export type Gasto = { id: string; valor: number; data: string; categoria_id: string | null; descricao: string | null };
