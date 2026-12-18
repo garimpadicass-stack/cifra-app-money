@@ -7,7 +7,7 @@ import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntrada
 import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
 import { confirmar, invCategoriaId } from "@/lib/acoes";
 import { saldoConfirmado } from "@/lib/rules";
-import { formatBRL, formatLongDate, todayISO } from "@/lib/finance";
+import { formatBRL, formatDate, formatLongDate, todayISO, type Compromisso, type Parcela } from "@/lib/finance";
 import { descontoDiario, inicioDiario, realDoDia, totalMensal, valorDiario } from "@/lib/diario";
 import { supabase } from "@/lib/supabase";
 import { Input } from "@/components/ui/input";
@@ -51,6 +51,7 @@ function Hoje() {
           <p className="text-xs text-muted-foreground">{t("home.saldo")}</p>
           <p className={cn("mt-1 text-3xl font-bold tabular-nums", saldo < 0 ? "text-expense" : "text-foreground")}>{saldo < 0 ? "− " : ""}{formatBRL(Math.abs(saldo))}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t("h.saldoInfo")}</p>
+          <ContasDoMes parcelas={parcelas} comps={comps} saldo={saldo} hoje={hoje} />
         </section>
         <NovoAvulso />
         <Diario />
@@ -160,7 +161,7 @@ function NovoAvulso() {
   }
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-2xl bg-expense p-4 text-left text-white shadow-md active:scale-[0.99]">
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-2xl bg-income p-4 text-left text-white shadow-md active:scale-[0.99]">
         <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white/20"><ArrowDown className="size-6" strokeWidth={3} /></span>
         <span className="flex-1"><span className="block text-base font-bold">{t("av.registrar")}</span><span className="block text-xs opacity-90">{t("av.registrarD")}</span></span>
         <span className="text-2xl font-light">+</span>
@@ -177,5 +178,37 @@ function NovoAvulso() {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/**
+ * Reminder under the balance: bills of this month (and overdue ones) not paid yet, so the balance is not read as money free to spend.
+ * Marking an installment as paid takes it out of here and out of the balance at the same time.
+ */
+function ContasDoMes({ parcelas, comps, saldo, hoje }: { parcelas: Parcela[]; comps: Compromisso[]; saldo: number; hoje: string }) {
+  const [ver, setVer] = useState(false);
+  const byId = new Map(comps.filter((c) => !c.encerrado).map((c) => [c.id, c]));
+  const mes = hoje.slice(0, 7);
+  const abertas = parcelas.filter((p) => byId.has(p.compromisso_id) && p.situacao !== "paga" && p.vencimento.slice(0, 7) <= mes)
+    .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  if (!abertas.length) return <p className="mt-3 rounded-xl bg-income/10 px-3 py-2 text-xs font-medium text-income"><Check className="mr-1 inline size-3.5" />{t("h.contasEmDia")}</p>;
+  const total = abertas.reduce((s, p) => s + Number(p.valor), 0); const livre = saldo - total;
+  return (
+    <div className="mt-3 rounded-xl bg-warning/10 px-3 py-2 text-xs">
+      <button type="button" onClick={() => setVer(!ver)} className="flex w-full items-center justify-between gap-2 text-left">
+        <span className="font-medium text-foreground">{t("h.contasFalta", { n: abertas.length })}</span>
+        <span className="font-bold tabular-nums text-expense">− {formatBRL(total)}</span>
+      </button>
+      <p className="mt-0.5 text-muted-foreground">{t("h.contasLivre")}: <span className={cn("font-semibold tabular-nums", livre < 0 ? "text-destructive" : "text-foreground")}>{livre < 0 ? "− " : ""}{formatBRL(Math.abs(livre))}</span>
+        <button type="button" onClick={() => setVer(!ver)} className="ml-2 font-medium text-primary">{t(ver ? "cal.ocultar" : "h.contasVer")}</button></p>
+      {ver && <div className="mt-2 divide-y border-t">
+        {abertas.map((p) => (
+          <Link key={p.id} to="/compromissos/$id" params={{ id: p.compromisso_id }} className="flex items-center justify-between gap-2 py-1.5">
+            <span className="min-w-0 truncate">{byId.get(p.compromisso_id)?.nome} <span className={cn("text-muted-foreground", p.vencimento < hoje && "font-semibold text-destructive")}>· {p.vencimento < hoje ? t("h.venceu", { d: formatDate(p.vencimento) }) : t("comp.vence", { d: formatDate(p.vencimento) })}</span></span>
+            <span className="shrink-0 tabular-nums">{formatBRL(Number(p.valor))}</span>
+          </Link>
+        ))}
+      </div>}
+    </div>
   );
 }
