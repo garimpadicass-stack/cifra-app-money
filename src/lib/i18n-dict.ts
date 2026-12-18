@@ -44,7 +44,7 @@ const pt = {
   "proj.meses": "Próximos meses", "proj.renda": "Renda", "proj.saidas": "Saídas", "proj.compra": "Compra", "proj.sobra": "Sobra {v}", "proj.falta": "Falta {v}",
   "proj.performance": "Performance do mês", "proj.perfDesc": "Tudo que entrou menos tudo que saiu neste mês.", "proj.entrou": "Entrou", "proj.saiu": "Saiu", "proj.positiva": "Positiva", "proj.negativa": "Negativa",
   "proj.resumo": "Resumo do mês", "proj.resumoProv": "Proventos que entraram", "proj.resumoComp": "Compromissos pagos", "proj.resumoGastos": "Gastos diários por categoria", "proj.resumoAvulsos": "Pagamentos avulsos", "proj.nada": "Nada.",
-  "res.title": "Reservas", "res.sub": "Dinheiro guardado com objetivo", "res.nova": "Nova reserva", "res.editar": "Editar reserva", "res.nomeEx": "Ex.: Reserva de emergência", "res.meta": "Meta (R$)", "res.guardado": "Já guardado (R$)",
+  "res.title": "Reservas", "res.sub": "Dinheiro guardado com objetivo", "res.nova": "Nova reserva", "res.criar": "Criar nova reserva", "res.editar": "Editar reserva", "res.nomeEx": "Ex.: Reserva de emergência", "res.meta": "Meta (R$)", "res.guardado": "Já guardado (R$)",
   "res.sugestao": "Sugestão mensal", "res.sugestaoDesc": "Com base nas suas entradas, sugerimos guardar {v} por mês.", "res.sugestaoEdit": "Quanto quer guardar por mês (R$)", "res.guardar": "Guardar", "res.retirar": "Retirar",
   "res.nenhuma": "Nenhuma reserva ainda.", "res.salva": "Reserva salva", "res.faltam": "Faltam {v}", "res.atingida": "Meta atingida", "res.meses": "Cerca de {n} meses guardando {v} por mês", "res.excluirConfirm": "Excluir esta reserva?", "res.de": "{g} de {m}",
 };
@@ -96,7 +96,7 @@ const en: Record<Key, string> = {
   "proj.meses": "Next months", "proj.renda": "Income", "proj.saidas": "Expenses", "proj.compra": "Purchase", "proj.sobra": "{v} left over", "proj.falta": "{v} short",
   "proj.performance": "Month performance", "proj.perfDesc": "Everything that came in minus everything that went out this month.", "proj.entrou": "In", "proj.saiu": "Out", "proj.positiva": "Positive", "proj.negativa": "Negative",
   "proj.resumo": "Month summary", "proj.resumoProv": "Income received", "proj.resumoComp": "Bills paid", "proj.resumoGastos": "Daily spending by category", "proj.resumoAvulsos": "One-off payments", "proj.nada": "Nothing.",
-  "res.title": "Savings", "res.sub": "Money saved for a goal", "res.nova": "New saving", "res.editar": "Edit saving", "res.nomeEx": "E.g. Emergency fund", "res.meta": "Goal (R$)", "res.guardado": "Already saved (R$)",
+  "res.title": "Savings", "res.sub": "Money saved for a goal", "res.nova": "New saving", "res.criar": "Create new saving", "res.editar": "Edit saving", "res.nomeEx": "E.g. Emergency fund", "res.meta": "Goal (R$)", "res.guardado": "Already saved (R$)",
   "res.sugestao": "Monthly suggestion", "res.sugestaoDesc": "Based on your income, we suggest saving {v} per month.", "res.sugestaoEdit": "How much to save per month (R$)", "res.guardar": "Add", "res.retirar": "Withdraw",
   "res.nenhuma": "No savings yet.", "res.salva": "Saving saved", "res.faltam": "{v} to go", "res.atingida": "Goal reached", "res.meses": "About {n} months saving {v} per month", "res.excluirConfirm": "Delete this saving?", "res.de": "{g} of {m}",
 };
@@ -147,7 +147,7 @@ const es: Record<Key, string> = {
   "proj.meses": "Próximos meses", "proj.renda": "Ingresos", "proj.saidas": "Salidas", "proj.compra": "Compra", "proj.sobra": "Sobran {v}", "proj.falta": "Faltan {v}",
   "proj.performance": "Desempeño del mes", "proj.perfDesc": "Todo lo que entró menos todo lo que salió este mes.", "proj.entrou": "Entró", "proj.saiu": "Salió", "proj.positiva": "Positivo", "proj.negativa": "Negativo",
   "proj.resumo": "Resumen del mes", "proj.resumoProv": "Ingresos recibidos", "proj.resumoComp": "Compromisos pagados", "proj.resumoGastos": "Gastos diarios por categoría", "proj.resumoAvulsos": "Pagos sueltos", "proj.nada": "Nada.",
-  "res.title": "Ahorros", "res.sub": "Dinero guardado con un objetivo", "res.nova": "Nuevo ahorro", "res.editar": "Editar ahorro", "res.nomeEx": "Ej.: Fondo de emergencia", "res.meta": "Meta (R$)", "res.guardado": "Ya guardado (R$)",
+  "res.title": "Ahorros", "res.sub": "Dinero guardado con un objetivo", "res.nova": "Nuevo ahorro", "res.criar": "Crear nuevo ahorro", "res.editar": "Editar ahorro", "res.nomeEx": "Ej.: Fondo de emergencia", "res.meta": "Meta (R$)", "res.guardado": "Ya guardado (R$)",
   "res.sugestao": "Sugerencia mensual", "res.sugestaoDesc": "Según tus ingresos, sugerimos guardar {v} al mes.", "res.sugestaoEdit": "Cuánto quieres guardar al mes (R$)", "res.guardar": "Guardar", "res.retirar": "Retirar",
   "res.nenhuma": "Aún no hay ahorros.", "res.salva": "Ahorro guardado", "res.faltam": "Faltan {v}", "res.atingida": "Meta alcanzada", "res.meses": "Unos {n} meses guardando {v} al mes", "res.excluirConfirm": "¿Eliminar este ahorro?", "res.de": "{g} de {m}",
 };

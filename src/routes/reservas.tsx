@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PiggyBank } from "lucide-react";
 import { PageHeader } from "@/components/cifra/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/reservas")({
 
 function Reservas() {
   const { data = [] } = useReservas(); const { data: entradas = [] } = useEntradas(); const refresh = useRefresh();
-  const [nome, setNome] = useState(""); const [meta, setMeta] = useState("");
+  const [nome, setNome] = useState(""); const [meta, setMeta] = useState(""); const [aberto, setAberto] = useState(false);
   const [mov, setMov] = useState<Record<string, string>>({});
   const d = new Date(); const renda = rendaMedia(entradas, d.getFullYear(), d.getMonth());
   const num = (s: string) => Number(s.replace(",", "."));
@@ -26,18 +27,31 @@ function Reservas() {
     e.preventDefault(); if (!(num(meta) >= 0)) return void toast.error(t("common.valorInvalido"));
     const { error } = await supabase.from("reservas").insert({ nome, meta: num(meta) });
     if (error) return void toast.error(error.message);
-    toast.success(t("res.salva")); setNome(""); setMeta(""); refresh();
+    toast.success(t("res.salva")); setNome(""); setMeta(""); setAberto(false); refresh();
   }
   async function upd(id: string, patch: Record<string, number>) { const { error } = await supabase.from("reservas").update(patch).eq("id", id); if (error) toast.error(error.message); else refresh(); }
   return (
     <>
       <PageHeader title={t("res.title")} subtitle={t("res.sub")} />
       <div className="-mt-5 space-y-4 px-4">
-        <form onSubmit={criar} className="card-soft space-y-3 p-4">
-          <Input required value={nome} onChange={(e) => setNome(e.target.value)} placeholder={t("res.nomeEx")} aria-label={t("common.nome")} />
-          <Input inputMode="decimal" required value={meta} onChange={(e) => setMeta(e.target.value)} placeholder={t("res.meta")} aria-label={t("res.meta")} />
-          <Button type="submit" className="h-11 w-full rounded-xl">{t("res.nova")}</Button>
-        </form>
+        <section className="card-soft p-4">
+          {!aberto ? (
+            <button type="button" onClick={() => setAberto(true)} className="flex w-full flex-col items-center gap-2 py-3">
+              <span className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary"><PiggyBank className="size-9" /></span>
+              <span className="font-semibold">{t("res.criar")}</span>
+            </button>
+          ) : (
+            <form onSubmit={criar} className="space-y-3">
+              <div className="flex items-center gap-2 font-semibold"><PiggyBank className="size-5 text-primary" />{t("res.criar")}</div>
+              <Input autoFocus required value={nome} onChange={(e) => setNome(e.target.value)} placeholder={t("res.nomeEx")} aria-label={t("common.nome")} />
+              <Input inputMode="decimal" required value={meta} onChange={(e) => setMeta(e.target.value)} placeholder={t("res.meta")} aria-label={t("res.meta")} />
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" className="h-11 flex-1 rounded-xl" onClick={() => { setAberto(false); setNome(""); setMeta(""); }}>{t("x.fechar")}</Button>
+                <Button type="submit" className="h-11 flex-1 rounded-xl">{t("res.criar")}</Button>
+              </div>
+            </form>
+          )}
+        </section>
         {!data.length && <p className="card-soft p-6 text-center text-sm text-muted-foreground">{t("res.nenhuma")}</p>}
         {data.map((r) => {
           const sug = sugestaoReserva(renda, Number(r.meta), Number(r.guardado));
