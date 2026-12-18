@@ -10,8 +10,14 @@ describe("agenda", () => {
       { id: "1", compromisso_id: "c", numero: 1, vencimento: "2026-12-27", valor: 1784, situacao: "paga" as const, data_pagamento: "2026-12-18" },
       { id: "2", compromisso_id: "c", numero: 2, vencimento: "2027-01-27", valor: 1784, situacao: "pendente" as const, data_pagamento: null },
     ];
-    const ag = montarAgenda({ ...base, parcelas });
+    const confs = [{ id: "k", tipo: "saida" as const, origem_id: "1", data: "2026-12-18", valor: 1784 }];
+    const ag = montarAgenda({ ...base, parcelas, confs });
     expect(ag.map((x) => [x.ref, x.data])).toEqual([["1", "2026-12-18"], ["2", "2027-01-27"]]);
+  });
+
+  it("an installment paid before using the app (paid, no confirmation) is never an outflow", () => {
+    const parcelas = [{ id: "0", compromisso_id: "c", numero: 1, vencimento: "2026-12-04", valor: 1000, situacao: "paga" as const, data_pagamento: "2026-12-04" }];
+    expect(montarAgenda({ ...base, parcelas })).toEqual([]);
   });
 
   it("a confirmed income moves to the day it was received, only for that month", () => {

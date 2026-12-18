@@ -48,7 +48,7 @@ function Lista() {
         {novo && <form onSubmit={criar} className="card-soft flex gap-2 p-3"><Input autoFocus value={nome} onChange={(e) => setNome(e.target.value)} placeholder={t("topico.ex")} aria-label={t("topico.nome")} /><Button type="submit">{t("common.salvar")}</Button></form>}
         {antigas.length > 0 && (
           <div className="card-soft space-y-2 border border-warning/40 p-4 text-sm">
-            <p><span className="font-semibold">{antigas.length} parcela(s) pagas</span> foram marcadas num dia diferente do vencimento. Se você só registrou depois de pagar, ajuste: elas passam para a data de vencimento e deixam de mexer no saldo de hoje.</p>
+            <p><span className="font-semibold">{antigas.length} parcela(s) pagas</span> foram marcadas num dia diferente do vencimento. Se elas foram pagas antes de você usar o app, ajuste: ficam só como registro de pagas e não contam como saída em nenhum mês nem no saldo.</p>
             {!confirma ? <Button size="sm" variant="secondary" onClick={() => setConfirma(true)}>Ajustar todas</Button>
               : <div className="flex gap-2"><Button size="sm" onClick={ajustarTodas}>Sim, ajustar {antigas.length}</Button><Button size="sm" variant="ghost" onClick={() => setConfirma(false)}>{t("common.cancelar")}</Button></div>}
             <p className="text-xs text-muted-foreground">Para escolher uma por uma, abra o compromisso.</p>

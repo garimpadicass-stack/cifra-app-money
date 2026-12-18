@@ -37,6 +37,9 @@ export function montarAgenda(o: {
   for (const p of o.parcelas) {
     const c = byComp.get(p.compromisso_id); if (!c || c.encerrado) continue;
     const paga = p.situacao === "paga"; const conf = paga ? o.confs.find((x) => x.origem_id === p.id) : undefined;
+    // Paid with no confirmation = paid before using the app: kept as a record in the commitment only,
+    // never shown as an outflow in any month (the app only tracks money from the day the person started).
+    if (paga && !conf) continue;
     out.push({ key: "p" + p.id, tipo: "comp", ref: p.id, titulo: c.nome, sub: `${p.numero}/${c.total_parcelas}`, valor: Number(conf?.valor ?? p.valor), previsto: Number(p.valor),
       prevista: p.vencimento, data: paga && p.data_pagamento ? p.data_pagamento : p.vencimento, confirmado: paga, compromissoId: c.id });
   }

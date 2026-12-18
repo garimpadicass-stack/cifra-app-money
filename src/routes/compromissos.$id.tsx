@@ -146,7 +146,7 @@ function Detalhe() {
       <Dialog open={corrigir} onOpenChange={setCorrigir}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Parcelas pagas antes do app</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Estas parcelas estão marcadas como pagas num dia diferente do vencimento. Se você só registrou depois, marque-as: elas passam para a data de vencimento e deixam de mexer no seu saldo de hoje.</p>
+          <p className="text-sm text-muted-foreground">Estas parcelas estão marcadas como pagas num dia diferente do vencimento. Se foram pagas antes de você usar o app, marque-as: ficam só como registro de pagas e não contam como saída em nenhum mês nem no saldo.</p>
           <div className="divide-y">
             {antigas.map((p) => (
               <label key={p.id} className="flex items-center gap-3 py-2 text-sm">
