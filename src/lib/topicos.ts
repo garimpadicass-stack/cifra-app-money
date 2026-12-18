@@ -29,4 +29,5 @@ export function nomeMes(mes: string, hoje: string) {
   return new Date(a, m - 1, 1).toLocaleDateString(getLocale(), opts);
 }
 
-export const rotuloPrevisao = (mes: string, hoje: string) => t("topico.previsao", { m: nomeMes(mes, hoje) });
+/** "Previsão para janeiro" — the forecast is always for next month, so the year is left out. */
+export const rotuloPrevisao = (mes: string, _hoje?: string) => t("topico.previsao", { m: nomeMes(mes, mes) });

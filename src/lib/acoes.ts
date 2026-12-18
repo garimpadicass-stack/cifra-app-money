@@ -18,14 +18,15 @@ async function somarInvestido(perfil: Perfil | null | undefined, delta: number) 
 }
 
 /** Marks a movement as really paid / received / invested on `data`. Only confirmed movements change the balance. */
-export async function confirmar(it: ItemAgenda, data: string, perfil?: Perfil | null) {
+export async function confirmar(it: ItemAgenda, data: string, perfil?: Perfil | null, valorReal = it.valor) {
   if (it.tipo === "comp") {
     ok(await supabase.from("parcelas").update({ situacao: "paga", data_pagamento: data }).eq("id", it.ref));
-    ok(await supabase.from("confirmacoes").upsert({ tipo: "saida", origem_id: it.ref, data, valor: it.valor }, { onConflict: "user_id,origem_id,data" }));
+    ok(await supabase.from("confirmacoes").delete().eq("origem_id", it.ref));
+    ok(await supabase.from("confirmacoes").insert({ tipo: "saida", origem_id: it.ref, data, valor: valorReal }));
     return;
   }
-  ok(await supabase.from("confirmacoes").insert({ tipo: it.tipo === "ent" ? "entrada" : "saida", origem_id: it.ref, data, valor: it.valor }));
-  if (it.tipo === "inv") await somarInvestido(perfil, it.valor);
+  ok(await supabase.from("confirmacoes").insert({ tipo: it.tipo === "ent" ? "entrada" : "saida", origem_id: it.ref, data, valor: valorReal }));
+  if (it.tipo === "inv") await somarInvestido(perfil, valorReal);
 }
 
 export async function desfazer(it: ItemAgenda, perfil?: Perfil | null) {

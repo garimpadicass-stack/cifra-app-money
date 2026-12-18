@@ -7,7 +7,8 @@ import { fromISO, gerarVencimentos, toISO, type Avulso, type Compromisso, type C
  */
 export type ItemAgenda = {
   key: string; tipo: "ent" | "av" | "comp" | "inv"; ref: string; titulo: string; sub?: string | undefined;
-  valor: number; prevista: string; data: string; confirmado: boolean; confId?: string | undefined; compromissoId?: string | undefined;
+  /** Real amount once confirmed, otherwise the planned one. */
+  valor: number; previsto: number; prevista: string; data: string; confirmado: boolean; confId?: string | undefined; compromissoId?: string | undefined;
 };
 
 /** Key of the category that marks a one-off payment as an investment. */
@@ -35,14 +36,14 @@ export function montarAgenda(o: {
   const out: ItemAgenda[] = [];
   for (const p of o.parcelas) {
     const c = byComp.get(p.compromisso_id); if (!c || c.encerrado) continue;
-    const paga = p.situacao === "paga";
-    out.push({ key: "p" + p.id, tipo: "comp", ref: p.id, titulo: c.nome, sub: `${p.numero}/${c.total_parcelas}`, valor: Number(p.valor),
+    const paga = p.situacao === "paga"; const conf = paga ? o.confs.find((x) => x.origem_id === p.id) : undefined;
+    out.push({ key: "p" + p.id, tipo: "comp", ref: p.id, titulo: c.nome, sub: `${p.numero}/${c.total_parcelas}`, valor: Number(conf?.valor ?? p.valor), previsto: Number(p.valor),
       prevista: p.vencimento, data: paga && p.data_pagamento ? p.data_pagamento : p.vencimento, confirmado: paga, compromissoId: c.id });
   }
   const confsDe = (id: string) => o.confs.filter((c) => c.origem_id === id);
   for (const a of o.avulsos) {
     const conf = confsDe(a.id)[0];
-    out.push({ key: "a" + a.id, tipo: o.invCatId && a.categoria_id === o.invCatId ? "inv" : "av", ref: a.id, titulo: a.descricao, valor: Number(a.valor),
+    out.push({ key: "a" + a.id, tipo: o.invCatId && a.categoria_id === o.invCatId ? "inv" : "av", ref: a.id, titulo: a.descricao, valor: Number(conf?.valor ?? a.valor), previsto: Number(a.valor),
       prevista: a.data, data: conf?.data ?? a.data, confirmado: !!conf, confId: conf?.id });
   }
   for (const e of o.entradas) {
@@ -52,7 +53,7 @@ export function montarAgenda(o: {
       let melhor = -1;
       livres.forEach((c, i) => { const d = Math.abs(dias(c.data, prev)); if ((!e.recorrente || d <= 15) && (melhor < 0 || d < Math.abs(dias(livres[melhor]!.data, prev)))) melhor = i; });
       const conf = melhor >= 0 ? livres.splice(melhor, 1)[0] : undefined;
-      out.push({ key: "e" + e.id + prev, tipo: "ent", ref: e.id, titulo: e.descricao, valor: Number(e.valor),
+      out.push({ key: "e" + e.id + prev, tipo: "ent", ref: e.id, titulo: e.descricao, valor: Number(conf?.valor ?? e.valor), previsto: Number(e.valor),
         prevista: prev, data: conf?.data ?? prev, confirmado: !!conf, confId: conf?.id });
     }
   }

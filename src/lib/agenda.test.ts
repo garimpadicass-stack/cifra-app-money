@@ -28,6 +28,12 @@ describe("agenda", () => {
     expect(ag.map((x) => [x.tipo, x.data, x.confirmado])).toEqual([["inv", "2026-12-18", true], ["av", "2026-12-10", false]]);
   });
 
+  it("a paid installment shows the real amount paid, keeping the planned one", () => {
+    const parcelas = [{ id: "1", compromisso_id: "c", numero: 1, vencimento: "2026-12-27", valor: 1100, situacao: "paga" as const, data_pagamento: "2026-12-18" }];
+    const confs = [{ id: "k", tipo: "saida" as const, origem_id: "1", data: "2026-12-18", valor: 1150.5 }];
+    expect(montarAgenda({ ...base, parcelas, confs })[0]).toMatchObject({ valor: 1150.5, previsto: 1100, data: "2026-12-18" });
+  });
+
   it("repetition: once, n months, or no end (capped)", () => {
     expect(datasRepeticao("2026-12-31", 1)).toEqual(["2026-12-31"]);
     expect(datasRepeticao("2026-12-31", 3)).toEqual(["2026-12-31", "2027-01-31", "2027-02-28"]);

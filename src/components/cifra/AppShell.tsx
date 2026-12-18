@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { LoginScreen, CompletarPerfil } from "./LoginScreen";
+import { PrimeirosPassos } from "./PrimeirosPassos";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return <LangProvider><Gate>{children}</Gate></LangProvider>;
@@ -82,13 +83,22 @@ function ComTour({ userId, children }: { userId: string; children: ReactNode }) 
     window.addEventListener("cifra-tour", abrir); return () => window.removeEventListener("cifra-tour", abrir);
   }, [chave]);
   function ir(i: number) { const p = PASSOS[i]; if (p?.to) void navigate({ to: p.to }); setPasso(i); }
-  function fechar() { try { localStorage.setItem(chave, "visto"); } catch { /* ignore */ } setPasso(null); void navigate({ to: "/" }); }
+  const chaveIni = `cifra-inicio-${userId}`;
+  const [perguntas, setPerguntas] = useState(false);
+  function fechar() {
+    let jaRespondeu = true;
+    try { localStorage.setItem(chave, "visto"); jaRespondeu = !!localStorage.getItem(chaveIni); } catch { /* ignore */ }
+    setPasso(null); void navigate({ to: "/" });
+    if (!jaRespondeu) setPerguntas(true); // starter questions, once, right after the walkthrough (finished or skipped)
+  }
+  function fimPerguntas() { try { localStorage.setItem(chaveIni, "ok"); } catch { /* ignore */ } setPerguntas(false); }
   const p = passo === null ? null : PASSOS[passo]!;
   const ultimo = passo === PASSOS.length - 1;
   return (
     <div className="mx-auto min-h-screen max-w-md pb-28">
       {children}
       <BottomNav destaque={p ? (p.nav ?? -1) : undefined} />
+      {perguntas && <PrimeirosPassos onDone={fimPerguntas} />}
       {p && <div className="fixed inset-0 z-50 bg-black/55" aria-hidden onClick={(e) => e.stopPropagation()} />}
       {p && (
         // The balloon starts centred, then slides down to sit just above the menu with its arrow on the tab being explained.

@@ -40,18 +40,24 @@ function Lista() {
         {grupos.map((g) => {
           const r = resumoTopico(g.cs, parcelas, hoje);
           return (
-            <Link key={g.id} to="/compromissos/topico/$id" params={{ id: g.id }} className="card-soft flex items-center gap-3 p-4">
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">{g.nome}</p>
-                <p className="text-xs text-muted-foreground">{t("topico.qtd", { n: g.cs.filter((c) => !c.encerrado).length })}</p>
-                {r.vencidas > 0 && <p className="mt-1 text-xs font-semibold text-destructive">⚠ {t("topico.vencidas", { n: r.vencidas })}</p>}
+            <Link key={g.id} to="/compromissos/topico/$id" params={{ id: g.id }} className="card-soft block p-4">
+              <div className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{g.nome}</p>
+                  <p className="text-xs text-muted-foreground">{t("topico.qtd", { n: g.cs.filter((c) => !c.encerrado).length })}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  {r.aPagar > 0 ? <><p className="text-xs text-muted-foreground">{t("topico.faltaMes")}</p><p className="font-semibold tabular-nums text-expense">− {formatBRL(r.aPagar)}</p></>
+                    : <p className="text-sm font-semibold text-income">✓ {t("topico.emDia")}</p>}
+                </div>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
               </div>
-              <div className="text-right">
-                {r.aPagar > 0 ? <><p className="text-xs text-muted-foreground">{t("topico.faltaMes")}</p><p className="font-semibold tabular-nums text-expense">− {formatBRL(r.aPagar)}</p></>
-                  : <p className="font-semibold text-income">✓ {t("topico.emDia")}</p>}
-                {r.previsao > 0 && <p className="mt-0.5 text-[10px] text-muted-foreground">{rotuloPrevisao(r.proxMes, hoje)}: − {formatBRL(r.previsao)}</p>}
-              </div>
-              <ChevronRight className="size-4 text-muted-foreground" />
+              {(r.vencidas > 0 || r.previsao > 0) && (
+                <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2 text-[11px]">
+                  <span className="font-semibold text-destructive">{r.vencidas > 0 ? `⚠ ${t("topico.vencidas", { n: r.vencidas })}` : ""}</span>
+                  {r.previsao > 0 && <span className="ml-auto whitespace-nowrap text-muted-foreground">{rotuloPrevisao(r.proxMes, hoje)}: <span className="tabular-nums">− {formatBRL(r.previsao)}</span></span>}
+                </div>
+              )}
             </Link>
           );
         })}

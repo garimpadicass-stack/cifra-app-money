@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/lib/supabase";
-import { useComprovantes, useCompromissos, useParcelas, useRefresh } from "@/lib/queries";
+import { useComprovantes, useCompromissos, useConfirmacoes, useParcelas, useRefresh } from "@/lib/queries";
 import { formatBRL, formatDate, resumoCompromisso, situacaoEfetiva, todayISO, type Parcela } from "@/lib/finance";
 
 export const Route = createFileRoute("/compromissos/$id")({
@@ -24,7 +24,8 @@ function Detalhe() {
   const refresh = useRefresh();
   const [edit, setEdit] = useState(false);
   const [pagar, setPagar] = useState<Parcela | null>(null);
-  const [dataPag, setDataPag] = useState(todayISO());
+  const [dataPag, setDataPag] = useState(todayISO()); const [valorPag, setValorPag] = useState("");
+  const { data: confs = [] } = useConfirmacoes();
   const c = comps.find((x) => x.id === id);
   const ps = todas.filter((p) => p.compromisso_id === id).sort((a, b) => a.numero - b.numero);
   if (isLoading) return <PageHeader title="Carregando…" />;
@@ -33,8 +34,11 @@ function Detalhe() {
 
   async function confirmarPagamento() {
     if (!pagar) return;
+    // The real amount paid can differ from the planned installment (interest, discount); the balance uses the real one.
+    const real = Number(valorPag.replace(/\./g, "").replace(",", "."));
+    if (!(real > 0)) return void toast.error("Informe o valor pago.");
     const { error } = await supabase.from("parcelas").update({ situacao: "paga", data_pagamento: dataPag }).eq("id", pagar.id);
-    if (!error) await supabase.from("confirmacoes").upsert({ tipo: "saida", origem_id: pagar.id, data: dataPag, valor: Number(pagar.valor) }, { onConflict: "user_id,origem_id,data" });
+    if (!error) { await supabase.from("confirmacoes").delete().eq("origem_id", pagar.id); await supabase.from("confirmacoes").insert({ tipo: "saida", origem_id: pagar.id, data: dataPag, valor: real }); }
     if (error) return void toast.error(error.message);
     toast.success(`Parcela ${pagar.numero} marcada como paga`); setPagar(null); refresh();
   }
@@ -94,12 +98,13 @@ function Detalhe() {
               <div key={p.id} className="py-3">
                 <div className="flex items-center justify-between gap-2">
                   <div><p className="font-medium">Parcela {p.numero}<span className="text-muted-foreground">/{c.total_parcelas}</span></p>
-                    <p className="text-xs text-muted-foreground">Vence {formatDate(p.vencimento)}{p.data_pagamento ? ` · Paga em ${formatDate(p.data_pagamento)}` : ""}</p></div>
+                    <p className="text-xs text-muted-foreground">Vence {formatDate(p.vencimento)}{p.data_pagamento ? ` · Paga em ${formatDate(p.data_pagamento)}` : ""}
+                      {(() => { const r = confs.find((x) => x.origem_id === p.id); return r && Number(r.valor) !== Number(p.valor) ? ` · Pago ${formatBRL(Number(r.valor))}` : ""; })()}</p></div>
                   <div className="flex flex-col items-end gap-1"><span className="font-semibold tabular-nums text-expense">− {formatBRL(p.valor)}</span><StatusBadge s={s} /></div>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {s !== "paga"
-                    ? <Button size="sm" className="rounded-full" onClick={() => { setDataPag(todayISO()); setPagar(p); }}><Check />Marcar como paga</Button>
+                    ? <Button size="sm" className="rounded-full" onClick={() => { setDataPag(todayISO()); setValorPag(String(p.valor).replace(".", ",")); setPagar(p); }}><Check />Marcar como paga</Button>
                     : <Button size="sm" variant="ghost" className="rounded-full" onClick={() => desfazer(p)}><Undo2 />Desfazer</Button>}
                   <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 text-sm font-medium">
                     <Paperclip className="size-4" />Comprovante
@@ -119,7 +124,9 @@ function Detalhe() {
       <Dialog open={!!pagar} onOpenChange={(o) => !o && setPagar(null)}>
         <DialogContent>
           <DialogHeader><DialogTitle>Pagar parcela {pagar?.numero}</DialogTitle></DialogHeader>
-          <label className="space-y-1.5 text-sm font-medium">Data do pagamento<Input type="date" value={dataPag} onChange={(e) => setDataPag(e.target.value)} /></label>
+          <label className="space-y-1.5 text-sm font-medium">Data em que você pagou<Input type="date" value={dataPag} onChange={(e) => setDataPag(e.target.value)} /></label>
+          <label className="space-y-1.5 text-sm font-medium">Valor pago de verdade (R$)<Input inputMode="decimal" value={valorPag} onChange={(e) => setValorPag(e.target.value)} />
+            <span className="block text-xs font-normal text-muted-foreground">Previsto: {formatBRL(Number(pagar?.valor ?? 0))}. Se pagou com juros ou desconto, coloque o valor real: é ele que sai do seu saldo.</span></label>
           <Button className="h-11 rounded-xl" onClick={confirmarPagamento}>Confirmar pagamento</Button>
         </DialogContent>
       </Dialog>

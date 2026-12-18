@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, LayoutGrid, Check, ChevronDown, ChevronLeft, ChevronRight, DollarSign } from "lucide-react";
 import { F } from "@/components/cifra/CompromissoForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,13 @@ const ANTES = 6, DEPOIS = 12;
 const compact = (v: number) => new Intl.NumberFormat(getLocale(), { notation: "compact", maximumFractionDigits: v < 1000 ? 0 : 1 }).format(v);
 const iso = (a: number, m: number, d: number) => `${a}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 const COR: Record<Tipo, string> = { ent: "text-income", av: "text-expense", comp: "text-orange-600 dark:text-orange-400", inv: "text-primary" };
+const ICONE = { ent: ArrowUp, av: ArrowDown, comp: CalendarClock, inv: DollarSign } as const;
+const BOLA: Record<Tipo, string> = { ent: "bg-income text-white", av: "bg-expense text-white", comp: "bg-orange-500 text-white", inv: "bg-income text-white" };
+/** Round badge that identifies each kind of movement: up arrow (income), down arrow (one-off), clock (bill), $ (investment). */
+function TipoIcone({ k, className }: { k: Tipo; className?: string }) {
+  const I = ICONE[k];
+  return <span aria-hidden className={cn("inline-grid shrink-0 place-items-center rounded-full", BOLA[k], className ?? "size-4")}><I className="size-[70%]" strokeWidth={3} /></span>;
+}
 
 function Calendario() {
   const { data: parcelas = [] } = useParcelas(); const { data: comps = [] } = useCompromissos(); const { data: entradas = [] } = useEntradas();
@@ -61,6 +68,8 @@ function Calendario() {
   useLayoutEffect(() => {
     const el = ref.current; if (!el || !largura || posicionado.current) return;
     posicionado.current = true; el.scrollLeft = largura * ANTES;
+    // Open on today's row, with a few days above it for context.
+    el.scrollTop = Math.max(0, (new Date().getDate() - 4) * 20);
   }, [largura]);
   useEffect(() => {
     const el = ref.current; if (!el || !largura) return;
@@ -80,52 +89,50 @@ function Calendario() {
 
   return (
     <div className="flex h-[calc(100dvh-7rem)] flex-col">
-      <header className="bg-brand px-4 pt-safe pb-3 text-brand-foreground">
-        <h1 className="pt-4 text-xl font-bold">{t("cal.title")}</h1>
-        <div className="mt-3 flex items-center gap-2">
+      <header className="bg-brand px-4 pt-safe pb-2.5 text-brand-foreground">
+        <div className="flex items-center gap-2 pt-3">
+          <h1 className="text-lg font-bold">{t("cal.title")}</h1>
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex shrink-0 items-center gap-1.5 text-xs">
-              <span className="opacity-80">{t("cal.filtroRot")}:</span>
-              <span className="flex items-center gap-1 rounded-full bg-brand-foreground/15 px-3 py-1.5 font-semibold">
-                {modo === "todos" ? t("c.todos") : t(NOME_TIPO[modo])}<ChevronDown className="size-3.5" /></span>
+            <DropdownMenuTrigger className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-brand-foreground/20 px-2.5 py-1 text-[11px] font-medium">
+              <span className="opacity-70">{t("cal.filtroRot")}:</span>{modo === "todos" ? t("c.todos") : t(NOME_TIPO[modo])}<ChevronDown className="size-3 opacity-70" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-40">
+            <DropdownMenuContent align="end" className="min-w-40">
               <DropdownMenuRadioGroup value={modo} onValueChange={(v) => setModo(v as Modo)}>
-                {COLS.map((c) => <DropdownMenuRadioItem key={c.k} value={c.k}>{t(c.l)}</DropdownMenuRadioItem>)}
-                <DropdownMenuRadioItem value="todos">{t("c.todos")}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="todos" className="gap-2"><span aria-hidden className="inline-grid size-4 place-items-center rounded-full bg-muted-foreground text-white"><LayoutGrid className="size-[70%]" strokeWidth={3} /></span>{t("c.todos")}</DropdownMenuRadioItem>
+                {COLS.map((c) => <DropdownMenuRadioItem key={c.k} value={c.k} className="gap-2"><TipoIcone k={c.k} />{t(c.l)}</DropdownMenuRadioItem>)}
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
-            <button type="button" onClick={() => irPara(vis - 1)} disabled={vis <= 0} aria-label={t("cal.mesAnt")} className="grid size-8 place-items-center rounded-full bg-brand-foreground/10 disabled:opacity-30"><ChevronLeft className="size-4" /></button>
-            <span className="min-w-0 truncate px-1 text-center text-sm font-semibold capitalize">{mv.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</span>
-            <button type="button" onClick={() => irPara(vis + 1)} disabled={vis >= meses.length - 1} aria-label={t("cal.mesProx")} className="grid size-8 place-items-center rounded-full bg-brand-foreground/10 disabled:opacity-30"><ChevronRight className="size-4" /></button>
-          </div>
+        </div>
+        <div className="mt-1.5 flex items-center justify-center gap-3">
+          <button type="button" onClick={() => irPara(vis - 1)} disabled={vis <= 0} aria-label={t("cal.mesAnt")} className="grid size-7 place-items-center rounded-full opacity-80 hover:bg-brand-foreground/10 disabled:opacity-20"><ChevronLeft className="size-4" /></button>
+          <span className="min-w-32 text-center text-sm font-medium first-letter:uppercase">{mv.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</span>
+          <button type="button" onClick={() => irPara(vis + 1)} disabled={vis >= meses.length - 1} aria-label={t("cal.mesProx")} className="grid size-7 place-items-center rounded-full opacity-80 hover:bg-brand-foreground/10 disabled:opacity-20"><ChevronRight className="size-4" /></button>
         </div>
       </header>
       <div ref={ref} className="min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain scroll-pl-6 text-[9px] [scrollbar-width:none]">
         <div className="flex w-max min-w-full">
           <div className="sticky left-0 z-20 w-6 shrink-0 border-r bg-card text-center text-muted-foreground">
-            <div className="sticky top-0 z-30 h-10 border-b bg-muted" />
-            {Array.from({ length: 31 }, (_, i) => <div key={i} className={cn(rowH, "flex items-center justify-center border-b")}>{i + 1}</div>)}
+            <div className="sticky top-0 z-30 h-[calc(3.5rem+1px)] border-b bg-muted" />
+            {Array.from({ length: 31 }, (_, i) => <div key={i} className={cn(rowH, "flex items-center justify-center border-b", mv.a === base.getFullYear() && mv.m === base.getMonth() && i + 1 === base.getDate() && "bg-primary font-bold text-primary-foreground")}>{i + 1}</div>)}
           </div>
           {meses.map((M) => (
             <div key={`${M.a}-${M.m}`} className="flex shrink-0 snap-start flex-col border-r-2 border-primary/30" style={{ width: largura || "calc(100vw - 1.5rem)" }}>
               <div className="sticky top-0 z-10 border-b bg-muted font-semibold">
-                <div className={cn(rowH, "flex items-center justify-center capitalize")}>{M.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</div>
-                <div className={cn(rowH, "grid")} style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
-                  {faixas.map((f) => <span key={f.k} className="flex items-center justify-center truncate px-0.5">{t(f.l)}</span>)}</div>
+                <div className={cn(rowH, "flex items-center justify-center first-letter:uppercase")}>{M.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</div>
+                <div className="grid h-9 border-t" style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
+                  {faixas.map((f) => <span key={f.k} className="flex min-w-0 flex-col items-center justify-center gap-0.5 border-l px-0.5 first:border-l-0"><TipoIcone k={f.k} /><span className="max-w-full truncate">{t(f.l)}</span></span>)}</div>
               </div>
               {Array.from({ length: 31 }, (_, i) => {
                 if (i >= M.dias) return <div key={i} className={cn(rowH, "border-b bg-muted/40")} />;
                 const d = iso(M.a, M.m, i + 1); const x = dia(d);
                 return (
-                  <div key={i} className={cn(rowH, "grid border-b text-right tabular-nums", d === hoje && "bg-accent/60")} style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
+                  <div key={i} className={cn(rowH, "grid border-b text-right tabular-nums", d === hoje && "bg-primary/10 ring-1 ring-inset ring-primary/40")} style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
                     {faixas.map((f) => {
                       const v = x[f.k];
                       const cor = f.k === "comp" && x.atraso ? "text-destructive" : f.k === "comp" && x.breve ? "text-warning" : COR[f.k];
                       return <button key={f.k} type="button" onClick={() => setSel({ d, tipo: f.k })} aria-label={`${formatDate(d)} · ${t(f.l)}`}
-                        className={cn("truncate border-l px-0.5 font-semibold leading-5 active:bg-accent", cor)}>{v > 0 ? `${f.k === "ent" ? "+" : "−"}${f.k === "comp" && x.atraso ? "!" : ""}${compact(v)}` : ""}</button>;
+                        className={cn("truncate border-l px-0.5 font-semibold leading-5 active:bg-accent", cor)}>{v > 0 ? `${f.k === "ent" ? "+" : f.k === "inv" ? "" : "−"}${f.k === "comp" && x.atraso ? "!" : ""}${compact(v)}` : ""}</button>;
                     })}
                   </div>
                 );
@@ -141,21 +148,21 @@ function Calendario() {
         <div className={cn("mt-1 flex justify-between rounded-lg px-2 py-1 text-sm font-bold", perf >= 0 ? "bg-income/10 text-income" : "bg-destructive/10 text-destructive")}>
           <span>{t("c.perf")}</span><span className="tabular-nums">{perf >= 0 ? "+" : "−"} {formatBRL(Math.abs(perf))}</span></div>
       </footer>
-      {sel && <DiaDialog d={sel.d} tipoInicial={sel.tipo} itens={dia(sel.d).its} onClose={() => setSel(null)} />}
+      {sel && <DiaDialog d={sel.d} tipo={sel.tipo} itens={dia(sel.d).its.filter((x) => x.tipo === sel.tipo)} onClose={() => setSel(null)} />}
     </div>
   );
 }
 
+const NOVO: Record<Tipo, Key> = { ent: "cal.novoEnt", av: "cal.novoAv", comp: "cal.novoComp", inv: "cal.novoInv" };
 const ACAO: Record<Tipo, Key> = { ent: "cal.recebi", av: "cal.paguei", comp: "cal.paguei", inv: "cal.investi" };
 
-function DiaDialog({ d, tipoInicial, itens, onClose }: { d: string; tipoInicial: Tipo; itens: ItemAgenda[]; onClose: () => void }) {
+function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: ItemAgenda[]; onClose: () => void }) {
   const refresh = useRefresh(); const { data: perfil } = usePerfil(); const { data: cats = [] } = useCategorias(); const { data: topicos = [] } = useTopicos();
   const hoje = todayISO();
-  const [tipo, setTipo] = useState<Tipo>(tipoInicial);
   const [desc, setDesc] = useState(""); const [valor, setValor] = useState(""); const [topico, setTopico] = useState("");
   const [rep, setRep] = useState<"uma" | "vezes" | "sempre">("uma"); const [vezes, setVezes] = useState("12");
   const [busy, setBusy] = useState(false);
-  const [datas, setDatas] = useState<Record<string, string>>({});
+  const [datas, setDatas] = useState<Record<string, string>>({}); const [valores, setValores] = useState<Record<string, string>>({});
 
   async function rodar(f: () => Promise<void>) {
     setBusy(true);
@@ -176,17 +183,22 @@ function DiaDialog({ d, tipoInicial, itens, onClose }: { d: string; tipoInicial:
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto">
-        <DialogHeader><DialogTitle className="capitalize">{formatLongDate(fromISO(d))}</DialogTitle></DialogHeader>
-        {!itens.length && <p className="py-2 text-center text-sm text-muted-foreground">{t("cal.nada")}</p>}
+        <DialogHeader><DialogTitle className="first-letter:uppercase">{formatLongDate(fromISO(d))}</DialogTitle></DialogHeader>
+        <div className="flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm font-semibold">
+          <TipoIcone k={tipo} className="size-6" /><span className="flex-1">{t(NOME_TIPO[tipo])}</span>
+          {itens.length > 0 && <span className={cn("tabular-nums", COR[tipo])}>{tipo === "ent" ? "+ " : tipo === "inv" ? "" : "− "}{formatBRL(itens.reduce((s2, x) => s2 + x.valor, 0))}</span>}
+        </div>
+        {!itens.length && <p className="py-2 text-center text-sm text-muted-foreground">{t("cal.nadaTipo")}</p>}
         <div className="divide-y">
           {itens.map((it) => (
             <div key={it.key} className="space-y-2 py-3">
               <div className="flex items-start gap-2">
+                <TipoIcone k={it.tipo} className="mt-0.5 size-8" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{it.titulo}</p>
-                  <p className="text-xs text-muted-foreground">{t(NOME_TIPO[it.tipo])}{it.sub ? ` · ${it.sub}` : ""} · {it.confirmado ? t("cal.feito", { d: formatDate(it.data) }) : t("cal.prevista", { d: formatDate(it.prevista) })}</p>
+                  <p className="text-xs text-muted-foreground">{it.sub ? `${it.sub} · ` : ""}{it.confirmado ? t("cal.feito", { d: formatDate(it.data) }) : t("cal.prevista", { d: formatDate(it.prevista) })}{it.confirmado && it.valor !== it.previsto ? ` · ${t("cal.previstoV", { v: formatBRL(it.previsto) })}` : ""}</p>
                 </div>
-                <span className={cn("font-semibold tabular-nums", COR[it.tipo])}>{it.tipo === "ent" ? "+" : "−"} {formatBRL(it.valor)}</span>
+                <span className={cn("font-semibold tabular-nums", COR[it.tipo])}>{it.tipo === "ent" ? "+ " : it.tipo === "inv" ? "" : "− "}{formatBRL(it.valor)}</span>
               </div>
               {it.confirmado ? (
                 <div className="flex items-center justify-between text-xs">
@@ -194,19 +206,23 @@ function DiaDialog({ d, tipoInicial, itens, onClose }: { d: string; tipoInicial:
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => rodar(() => desfazer(it, perfil))}>{t("comp.desfazer")}</Button>
                 </div>
               ) : (
-                <div className="flex items-center gap-2">
-                  <Input type="date" aria-label={t("cal.data")} value={datas[it.key] ?? hoje} onChange={(e) => setDatas({ ...datas, [it.key]: e.target.value })} className="h-8 flex-1" />
-                  <Button size="sm" disabled={busy} onClick={() => rodar(() => confirmar(it, datas[it.key] || hoje, perfil))}>{t(ACAO[it.tipo])}</Button>
+                <div className="flex items-end gap-2">
+                  <label className="flex-1 text-[11px] text-muted-foreground">{t("cal.data")}
+                    <Input type="date" value={datas[it.key] ?? hoje} onChange={(e) => setDatas({ ...datas, [it.key]: e.target.value })} className="h-8" /></label>
+                  <label className="w-28 text-[11px] text-muted-foreground">{t("cal.valorReal")}
+                    <Input inputMode="decimal" value={valores[it.key] ?? String(it.valor).replace(".", ",")} onChange={(e) => setValores({ ...valores, [it.key]: e.target.value })} className="h-8" /></label>
+                  <Button size="sm" disabled={busy} onClick={() => {
+                    const v = Number((valores[it.key] ?? String(it.valor)).replace(/\./g, "").replace(",", "."));
+                    if (!(v > 0)) return void toast.error(t("common.valorInvalido"));
+                    void rodar(() => confirmar(it, datas[it.key] || hoje, perfil, v));
+                  }}>{t(ACAO[it.tipo])}</Button>
                 </div>
               )}
             </div>
           ))}
         </div>
         <form onSubmit={salvar} className="space-y-3 border-t pt-3">
-          <p className="text-sm font-semibold">{t("cal.oQue")}</p>
-          <div className="grid grid-cols-2 gap-2">
-            {COLS.map((c) => <button key={c.k} type="button" onClick={() => setTipo(c.k)} className={opt(tipo === c.k)}>{t(c.l)}</button>)}
-          </div>
+          <p className="flex items-center gap-2 text-sm font-semibold"><TipoIcone k={tipo} className="size-5" />{t(NOVO[tipo])}</p>
           <F l={t("cal.descricao")} id="cd"><Input id="cd" required value={desc} onChange={(e) => setDesc(e.target.value)} /></F>
           <F l={t("common.valor")} id="cv"><Input id="cv" inputMode="decimal" required value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" /></F>
           {tipo === "comp" && <F l={t("comp.topico")} id="ct"><select id="ct" value={topico} onChange={(e) => setTopico(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">{t("topico.sem")}</option>{topicos.map((tp) => <option key={tp.id} value={tp.id}>{tp.nome}</option>)}</select></F>}
