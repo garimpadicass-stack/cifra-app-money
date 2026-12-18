@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { registrar } from "@/lib/acoes";
 import { formatBRL, toISO, todayISO } from "@/lib/finance";
-import { CATS_DIARIO, isoParaNum, totalMensal, valorDiario, type CatDiario } from "@/lib/diario";
+import { ajusteParaSaldo, CATS_DIARIO, isoParaNum, totalMensal, valorDiario, type CatDiario } from "@/lib/diario";
 import { useCategorias, usePerfil, useRefresh } from "@/lib/queries";
 import { t, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -49,18 +49,13 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
   const diaOk = (s: string) => { const n = parseInt(s); return n >= 1 && n <= 31 ? n : null; };
 
   async function salvarSaldo() {
-    const v = num(saldo); if (!(v > 0)) return void toast.error(t("common.valorInvalido"));
+    const v = num(saldo); if (!(v >= 0) || saldo.trim() === "" || !perfil) return void toast.error(t("common.valorInvalido"));
     await rodar(async () => {
-      // The opening balance is recorded as an already-confirmed movement on today's date.
-      if (!negativo) {
-        const { data, error } = await supabase.from("entradas").insert({ descricao: t("ini.saldoInicial"), valor: v, data_recebimento: hoje, recorrente: false }).select("id").single();
-        if (error) throw error;
-        const r = await supabase.from("confirmacoes").insert({ tipo: "entrada", origem_id: (data as { id: string }).id, data: hoje, valor: v }); if (r.error) throw r.error;
-      } else {
-        const { data, error } = await supabase.from("avulsos").insert({ descricao: t("ini.saldoInicial"), valor: v, data: hoje, categoria_id: null }).select("id").single();
-        if (error) throw error;
-        const r = await supabase.from("confirmacoes").insert({ tipo: "saida", origem_id: (data as { id: string }).id, data: hoje, valor: v }); if (r.error) throw r.error;
-      }
+      // The opening balance is a manual adjustment: the balance becomes this amount, with no income or outflow in any month.
+      const { data: cs, error: e1 } = await supabase.from("confirmacoes").select("tipo,valor"); if (e1) throw e1;
+      const g = perfil.gastos_mensais ?? {};
+      const _ajuste = ajusteParaSaldo(negativo ? -v : v, (cs ?? []) as { tipo: "entrada" | "saida"; valor: number }[], g, hoje);
+      const { error } = await supabase.from("perfis").update({ gastos_mensais: { ...g, _ajuste } }).eq("user_id", perfil.user_id); if (error) throw error;
     });
   }
   async function salvarEntrada() {
@@ -82,7 +77,8 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
       // Keep the days already confirmed; the budget starts counting today (or keeps its original start).
       const antigo = perfil.gastos_mensais ?? {};
       const dias = Object.fromEntries(Object.entries(antigo).filter(([k]) => k.startsWith("d:")));
-      const novo = { ...dias, ...gastos, _inicio: Number(antigo["_inicio"] ?? isoParaNum(hoje)) };
+      const extras = Object.fromEntries(Object.entries(antigo).filter(([k]) => k.startsWith("_")));
+      const novo = { ...extras, ...dias, ...gastos, _inicio: Number(antigo["_inicio"] ?? isoParaNum(hoje)) };
       const { error } = await supabase.from("perfis").update({ gastos_mensais: novo }).eq("user_id", perfil.user_id); if (error) throw error;
     });
   }

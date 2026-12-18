@@ -6,9 +6,8 @@ import { Button } from "@/components/ui/button";
 import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntradas, useParcelas, usePerfil, useRefresh, useReservas } from "@/lib/queries";
 import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
 import { confirmar, invCategoriaId } from "@/lib/acoes";
-import { saldoConfirmado } from "@/lib/rules";
 import { formatBRL, formatDate, formatLongDate, todayISO, type Compromisso, type Parcela } from "@/lib/finance";
-import { descontoDiario, inicioDiario, realDoDia, totalMensal, valorDiario } from "@/lib/diario";
+import { ajusteParaSaldo, inicioDiario, realDoDia, saldoApp, totalMensal, valorDiario } from "@/lib/diario";
 import { supabase } from "@/lib/supabase";
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
@@ -35,7 +34,7 @@ function Hoje() {
   const hoje = todayISO();
   const g = perfil?.gastos_mensais;
   // The daily budget is already taken out of the balance every day (see lib/diario).
-  const saldo = Math.round((saldoConfirmado(confs) - descontoDiario(g, hoje)) * 100) / 100;
+  const saldo = saldoApp(confs, g, hoje);
   const doDia = montarAgenda({ de: hoje, ate: hoje, parcelas, comps, entradas, avulsos, confs, invCatId: invCategoriaId(cats) });
   const saidas = doDia.filter((x) => x.tipo !== "ent"); const ents = doDia.filter((x) => x.tipo === "ent");
   const emerg = reservas.find((r) => /emerg/i.test(r.nome));
@@ -51,6 +50,7 @@ function Hoje() {
           <p className="text-xs text-muted-foreground">{t("home.saldo")}</p>
           <p className={cn("mt-1 text-3xl font-bold tabular-nums", saldo < 0 ? "text-expense" : "text-foreground")}>{saldo < 0 ? "− " : ""}{formatBRL(Math.abs(saldo))}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t("h.saldoInfo")}</p>
+          <AjustarSaldo confs={confs} hoje={hoje} />
           <ContasDoMes parcelas={parcelas} comps={comps} saldo={saldo} hoje={hoje} />
         </section>
         <NovoAvulso />
@@ -209,6 +209,35 @@ function ContasDoMes({ parcelas, comps, saldo, hoje }: { parcelas: Parcela[]; co
           </Link>
         ))}
       </div>}
+    </div>
+  );
+}
+
+/** "What I really have in the account now": sets the balance to that amount without creating any income or outflow. */
+function AjustarSaldo({ confs, hoje }: { confs: { tipo: "entrada" | "saida"; valor: number }[]; hoje: string }) {
+  const { data: perfil } = usePerfil(); const refresh = useRefresh();
+  const [aberto, setAberto] = useState(false); const [v, setV] = useState(""); const [neg, setNeg] = useState(false); const [busy, setBusy] = useState(false);
+  async function salvar() {
+    const n = Number(v.replace(/\./g, "").replace(",", ".")); if (!perfil || !(n >= 0) || v.trim() === "") return void toast.error(t("common.valorInvalido"));
+    const g = perfil.gastos_mensais ?? {};
+    setBusy(true);
+    const { error } = await supabase.from("perfis").update({ gastos_mensais: { ...g, _ajuste: ajusteParaSaldo(neg ? -n : n, confs, g, hoje) } }).eq("user_id", perfil.user_id);
+    setBusy(false); if (error) return void toast.error(error.message);
+    toast.success(t("h.saldoAjustado")); setAberto(false); setV(""); refresh();
+  }
+  if (!aberto) return <button type="button" onClick={() => setAberto(true)} className="mt-2 text-xs font-medium text-primary">{t("h.ajustarSaldo")}</button>;
+  return (
+    <div className="mt-2 space-y-2 rounded-xl border p-3 text-sm">
+      <p className="font-medium">{t("h.ajustarPergunta")}</p>
+      <div className="grid grid-cols-2 gap-2">
+        {[false, true].map((x) => <button key={String(x)} type="button" onClick={() => setNeg(x)} className={cn("rounded-lg border py-1.5 text-xs", neg === x && "border-primary bg-accent font-medium")}>{t(x ? "ini.negativo" : "ini.positivo")}</button>)}
+      </div>
+      <div className="flex gap-2">
+        <Input autoFocus inputMode="decimal" placeholder="0,00" value={v} onChange={(e) => setV(e.target.value)} className="h-9" aria-label={t("common.valor")} />
+        <Button size="sm" className="h-9" disabled={busy} onClick={salvar}>{t("common.salvar")}</Button>
+        <Button size="sm" variant="ghost" className="h-9" onClick={() => setAberto(false)}>{t("common.cancelar")}</Button>
+      </div>
+      <p className="text-[11px] text-muted-foreground">{t("h.ajustarInfo")}</p>
     </div>
   );
 }

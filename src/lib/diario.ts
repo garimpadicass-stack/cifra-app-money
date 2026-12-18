@@ -1,4 +1,5 @@
 import { addDaysISO, fromISO } from "./finance";
+import { saldoConfirmado } from "./rules";
 
 /**
  * Daily budget ("diário"). The person tells how much they spend per month on everyday things;
@@ -44,3 +45,17 @@ export const comecoApp = (g: G): string | null => {
   const s = String(n); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
 };
 export const primeiroDoMes = (iso: string) => `${iso.slice(0, 7)}-01`;
+
+/**
+ * Balance shown in the app = confirmed income − confirmed outflows − daily budget so far + manual adjustment.
+ * The adjustment ("_ajuste" in perfil.gastos_mensais) lets the person say "what I really have today is X":
+ * it is set to whatever makes the balance equal X right now, and it never shows up in any month.
+ */
+export function saldoApp(confs: { tipo: "entrada" | "saida"; valor: number }[], g: G, hoje: string) {
+  return Math.round((saldoConfirmado(confs) - descontoDiario(g, hoje) + Number(g?.["_ajuste"] ?? 0)) * 100) / 100;
+}
+/** New "_ajuste" so that the balance becomes `alvo` today. */
+export function ajusteParaSaldo(alvo: number, confs: { tipo: "entrada" | "saida"; valor: number }[], g: G, hoje: string) {
+  const semAjuste = saldoApp(confs, g, hoje) - Number(g?.["_ajuste"] ?? 0);
+  return Math.round((alvo - semAjuste) * 100) / 100;
+}
