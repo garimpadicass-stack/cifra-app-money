@@ -1,0 +1,65 @@
+import { fromISO, gerarVencimentos, toISO, type Avulso, type Compromisso, type Confirmacao, type Entrada, type Parcela } from "./finance";
+
+/**
+ * One movement on the calendar.
+ * `prevista` is the planned day; `data` is where it really lands: the day it was paid or received
+ * once confirmed, otherwise the planned day.
+ */
+export type ItemAgenda = {
+  key: string; tipo: "ent" | "av" | "comp" | "inv"; ref: string; titulo: string; sub?: string | undefined;
+  valor: number; prevista: string; data: string; confirmado: boolean; confId?: string | undefined; compromissoId?: string | undefined;
+};
+
+/** Key of the category that marks a one-off payment as an investment. */
+export const CHAVE_INVEST = "investimento";
+
+const dias = (a: string, b: string) => Math.round((fromISO(a).getTime() - fromISO(b).getTime()) / 864e5);
+const ultimoDia = (a: number, m: number) => new Date(a, m + 1, 0).getDate();
+
+/** Planned days of an income between `de` and `ate` (a recurring one repeats monthly on the same day). */
+export function previstasEntrada(e: Entrada, de: string, ate: string): string[] {
+  if (!e.recorrente) return [e.data_recebimento];
+  const base = fromISO(e.data_recebimento), ini = fromISO(de), fim = fromISO(ate);
+  const out: string[] = [];
+  for (let d = new Date(ini.getFullYear(), ini.getMonth() - 1, 1); d <= new Date(fim.getFullYear(), fim.getMonth() + 1, 1); d.setMonth(d.getMonth() + 1)) {
+    const iso = toISO(new Date(d.getFullYear(), d.getMonth(), Math.min(base.getDate(), ultimoDia(d.getFullYear(), d.getMonth()))));
+    if (iso >= e.data_recebimento) out.push(iso);
+  }
+  return out;
+}
+
+export function montarAgenda(o: {
+  de: string; ate: string; parcelas: Parcela[]; comps: Compromisso[]; entradas: Entrada[]; avulsos: Avulso[]; confs: Confirmacao[]; invCatId?: string | null | undefined;
+}): ItemAgenda[] {
+  const byComp = new Map(o.comps.map((c) => [c.id, c]));
+  const out: ItemAgenda[] = [];
+  for (const p of o.parcelas) {
+    const c = byComp.get(p.compromisso_id); if (!c || c.encerrado) continue;
+    const paga = p.situacao === "paga";
+    out.push({ key: "p" + p.id, tipo: "comp", ref: p.id, titulo: c.nome, sub: `${p.numero}/${c.total_parcelas}`, valor: Number(p.valor),
+      prevista: p.vencimento, data: paga && p.data_pagamento ? p.data_pagamento : p.vencimento, confirmado: paga, compromissoId: c.id });
+  }
+  const confsDe = (id: string) => o.confs.filter((c) => c.origem_id === id);
+  for (const a of o.avulsos) {
+    const conf = confsDe(a.id)[0];
+    out.push({ key: "a" + a.id, tipo: o.invCatId && a.categoria_id === o.invCatId ? "inv" : "av", ref: a.id, titulo: a.descricao, valor: Number(a.valor),
+      prevista: a.data, data: conf?.data ?? a.data, confirmado: !!conf, confId: conf?.id });
+  }
+  for (const e of o.entradas) {
+    const livres = confsDe(e.id).filter((c) => c.tipo === "entrada");
+    for (const prev of previstasEntrada(e, o.de, o.ate)) {
+      // A confirmation belongs to the nearest planned day within 15 days (any day for a one-time income).
+      let melhor = -1;
+      livres.forEach((c, i) => { const d = Math.abs(dias(c.data, prev)); if ((!e.recorrente || d <= 15) && (melhor < 0 || d < Math.abs(dias(livres[melhor]!.data, prev)))) melhor = i; });
+      const conf = melhor >= 0 ? livres.splice(melhor, 1)[0] : undefined;
+      out.push({ key: "e" + e.id + prev, tipo: "ent", ref: e.id, titulo: e.descricao, valor: Number(e.valor),
+        prevista: prev, data: conf?.data ?? prev, confirmado: !!conf, confId: conf?.id });
+    }
+  }
+  return out.filter((x) => x.data >= o.de && x.data <= o.ate);
+}
+
+/** Days to create for a repeated movement: once, `n` months, or "no end" (`null`, capped at `semFim` months). */
+export function datasRepeticao(inicio: string, vezes: number | null, semFim = 120): string[] {
+  return gerarVencimentos(inicio, fromISO(inicio).getDate(), vezes ?? semFim);
+}

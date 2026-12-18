@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { useCompromissos, useParcelas, useRefresh, useTopicos } from "@/lib/queries";
-import { resumoTopico, rotuloAPagar } from "@/lib/topicos";
+import { resumoTopico, rotuloPrevisao } from "@/lib/topicos";
 import { formatBRL, todayISO } from "@/lib/finance";
 import { t } from "@/lib/i18n";
 
@@ -44,9 +44,13 @@ function Lista() {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">{g.nome}</p>
                 <p className="text-xs text-muted-foreground">{t("topico.qtd", { n: g.cs.filter((c) => !c.encerrado).length })}</p>
-                {r.atraso && <p className="mt-1 text-xs font-semibold text-warning">⚠ {t("topico.atraso")}</p>}
+                {r.vencidas > 0 && <p className="mt-1 text-xs font-semibold text-destructive">⚠ {t("topico.vencidas", { n: r.vencidas })}</p>}
               </div>
-              <div className="text-right"><p className="text-xs text-muted-foreground">{rotuloAPagar(r.mes, hoje)}</p>{r.mes ? <p className="font-semibold tabular-nums text-expense">− {formatBRL(r.aPagar)}</p> : <p className="font-semibold text-income">✓</p>}</div>
+              <div className="text-right">
+                {r.aPagar > 0 ? <><p className="text-xs text-muted-foreground">{t("topico.faltaMes")}</p><p className="font-semibold tabular-nums text-expense">− {formatBRL(r.aPagar)}</p></>
+                  : <p className="font-semibold text-income">✓ {t("topico.emDia")}</p>}
+                {r.previsao > 0 && <p className="mt-0.5 text-[10px] text-muted-foreground">{rotuloPrevisao(r.proxMes, hoje)}: − {formatBRL(r.previsao)}</p>}
+              </div>
               <ChevronRight className="size-4 text-muted-foreground" />
             </Link>
           );

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { useCompromissos, useParcelas, useRefresh, useTopicos } from "@/lib/queries";
-import { resumoTopico, rotuloAPagar } from "@/lib/topicos";
+import { resumoTopico, rotuloPrevisao } from "@/lib/topicos";
 import { formatBRL, todayISO } from "@/lib/finance";
 import { t } from "@/lib/i18n";
 
@@ -40,14 +40,14 @@ function Topico() {
   }
   return (
     <>
-      <PageHeader title={sem ? t("topico.sem") : (tp?.nome ?? "…")} subtitle={r.mes ? `${rotuloAPagar(r.mes, todayISO())}: − ${formatBRL(r.aPagar)}` : rotuloAPagar(null, todayISO())}
+      <PageHeader title={sem ? t("topico.sem") : (tp?.nome ?? "…")} subtitle={`${r.aPagar > 0 ? `${t("topico.faltaMes")}: − ${formatBRL(r.aPagar)}` : `✓ ${t("topico.emDia")}`}${r.previsao > 0 ? ` · ${rotuloPrevisao(r.proxMes, todayISO())}: − ${formatBRL(r.previsao)}` : ""}`}
         back={<Link to="/compromissos" className="inline-flex items-center gap-1 text-sm opacity-80"><ChevronLeft className="size-4" />{t("common.voltar")}</Link>}
         action={<Button onClick={() => setOpen(true)} className="rounded-full bg-mint text-mint-foreground hover:bg-mint/90"><Plus />{t("common.novo")}</Button>} />
       <div className="-mt-5 space-y-3 px-4">
         {!sem && tp && (ren === null
           ? <div className="flex justify-end gap-1"><Button size="sm" variant="secondary" onClick={() => setRen(tp.nome)}><Pencil />{t("topico.renomear")}</Button><Button size="sm" variant="secondary" onClick={excluir} aria-label={t("common.excluir")}><Trash2 /></Button></div>
           : <form onSubmit={renomear} className="card-soft flex gap-2 p-3"><Input autoFocus value={ren} onChange={(e) => setRen(e.target.value)} aria-label={t("topico.nome")} /><Button type="submit">{t("common.salvar")}</Button></form>)}
-        {r.atraso && <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm font-medium text-warning">⚠ {t("topico.atraso")}</p>}
+        {r.vencidas > 0 && <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">⚠ {t("topico.vencidas", { n: r.vencidas })}</p>}
         {!lista.length && <p className="card-soft p-6 text-center text-sm text-muted-foreground">{t("topico.vazio")}</p>}
         {lista.map((c) => <CompCard key={c.id} c={c} parcelas={parcelas} />)}
         {cs.some((c) => c.encerrado) && <Button variant="ghost" className="w-full" onClick={() => setVerEnc(!verEnc)}>{verEnc ? t("topico.ocultarEnc") : t("topico.mostrarEnc")}</Button>}

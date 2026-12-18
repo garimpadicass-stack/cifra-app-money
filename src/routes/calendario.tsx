@@ -1,47 +1,55 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { MovList, type Mov } from "@/components/cifra/Items";
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { F } from "@/components/cifra/CompromissoForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { supabase } from "@/lib/supabase";
-import { useAvulsos, useCompromissos, useEntradas, useGastos, useParcelas, useRefresh } from "@/lib/queries";
-import { movimentosDoDia } from "@/lib/movimentos";
-import { addDaysISO, entradaNoDia, formatBRL, formatLongDate, fromISO, todayISO } from "@/lib/finance";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntradas, useGastos, useParcelas, usePerfil, useRefresh, useTopicos } from "@/lib/queries";
+import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
+import { confirmar, desfazer, invCategoriaId, registrar } from "@/lib/acoes";
+import { addDaysISO, formatBRL, formatDate, formatLongDate, fromISO, todayISO } from "@/lib/finance";
 import { getLocale } from "@/lib/locale";
-import { t } from "@/lib/i18n";
+import { t, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/calendario")({
-  head: () => ({ meta: [{ title: "Calendário · Cifra App" }, { name: "description", content: "Planilha contínua com entradas, compromissos e avulsos de cada dia." }, { property: "og:title", content: "Calendário · Cifra App" }, { property: "og:description", content: "Planilha contínua dos seus meses." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Calendário · Cifra App" }, { name: "description", content: "Planilha contínua com entradas, avulsos, compromissos e investimentos de cada dia." }, { property: "og:title", content: "Calendário · Cifra App" }, { property: "og:description", content: "Planilha contínua dos seus meses." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Calendario,
 });
 
-type Modo = "entradas" | "comp" | "avulsos" | "todos";
+type Tipo = ItemAgenda["tipo"];
+type Modo = "todos" | Tipo;
+const COLS: { k: Tipo; l: Key }[] = [{ k: "ent", l: "c.entradas" }, { k: "av", l: "c.avulsos" }, { k: "comp", l: "c.comp" }, { k: "inv", l: "c.inv" }];
+const NOME_TIPO: Record<Tipo, Key> = { ent: "c.entradas", av: "c.avulsos", comp: "c.comp", inv: "c.inv" };
 const ANTES = 6, DEPOIS = 12;
 const compact = (v: number) => new Intl.NumberFormat(getLocale(), { notation: "compact", maximumFractionDigits: v < 1000 ? 0 : 1 }).format(v);
 const iso = (a: number, m: number, d: number) => `${a}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+const COR: Record<Tipo, string> = { ent: "text-income", av: "text-expense", comp: "text-orange-600 dark:text-orange-400", inv: "text-primary" };
 
 function Calendario() {
   const { data: parcelas = [] } = useParcelas(); const { data: comps = [] } = useCompromissos(); const { data: entradas = [] } = useEntradas();
-  const { data: avulsos = [] } = useAvulsos(); const { data: gastos = [] } = useGastos();
-  const [modo, setModo] = useState<Modo>("todos"); const [vis, setVis] = useState(ANTES); const [sel, setSel] = useState<string | null>(null);
+  const { data: avulsos = [] } = useAvulsos(); const { data: gastos = [] } = useGastos(); const { data: confs = [] } = useConfirmacoes();
+  const { data: cats = [] } = useCategorias();
+  const [modo, setModo] = useState<Modo>("todos"); const [vis, setVis] = useState(ANTES); const [sel, setSel] = useState<{ d: string; tipo: Tipo } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const hoje = todayISO(); const base = new Date();
   const meses = Array.from({ length: ANTES + DEPOIS + 1 }, (_, i) => { const d = new Date(base.getFullYear(), base.getMonth() - ANTES + i, 1); return { a: d.getFullYear(), m: d.getMonth(), dias: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), d }; });
-  const ativos = new Set(comps.filter((c) => !c.encerrado).map((c) => c.id));
+  const de = iso(meses[0]!.a, meses[0]!.m, 1), ult = meses.at(-1)!, ate = iso(ult.a, ult.m, ult.dias);
+  const invCat = invCategoriaId(cats);
 
+  const porDia = useMemo(() => {
+    const m = new Map<string, ItemAgenda[]>();
+    for (const it of montarAgenda({ de, ate, parcelas, comps, entradas, avulsos, confs, invCatId: invCat })) m.set(it.data, [...(m.get(it.data) ?? []), it]);
+    return m;
+  }, [de, ate, parcelas, comps, entradas, avulsos, confs, invCat]);
   const dia = (d: string) => {
-    const ps = parcelas.filter((p) => p.vencimento === d && ativos.has(p.compromisso_id));
-    const comp = ps.reduce((s, p) => s + Number(p.valor), 0);
-    const ent = entradas.filter((e) => entradaNoDia(e, d)).reduce((s, e) => s + Number(e.valor), 0);
-    const av = avulsos.filter((a) => a.data === d).reduce((s, a) => s + Number(a.valor), 0);
-    const gs = gastos.filter((g) => g.data === d).reduce((s, g) => s + Number(g.valor), 0);
-    const atraso = ps.some((p) => p.situacao !== "paga" && d < hoje);
-    const breve = d >= hoje && d <= addDaysISO(hoje, 3);
-    return { ent, comp, av, sai: comp + av + gs, atraso, breve };
+    const its = porDia.get(d) ?? [];
+    const soma = (k: Tipo) => its.filter((x) => x.tipo === k).reduce((s, x) => s + x.valor, 0);
+    return { its, ent: soma("ent"), av: soma("av"), comp: soma("comp"), inv: soma("inv"),
+      atraso: its.some((x) => x.tipo === "comp" && !x.confirmado && d < hoje), breve: d >= hoje && d <= addDaysISO(hoje, 3) };
   };
 
   const [largura, setLargura] = useState(0); const posicionado = useRef(false);
@@ -59,53 +67,67 @@ function Calendario() {
     const on = () => setVis(Math.round(el.scrollLeft / largura));
     el.addEventListener("scroll", on, { passive: true }); return () => el.removeEventListener("scroll", on);
   }, [largura]);
+  const irPara = (i: number) => ref.current?.scrollTo({ left: largura * Math.min(Math.max(i, 0), meses.length - 1), behavior: "smooth" });
 
   const mv = meses[Math.min(Math.max(vis, 0), meses.length - 1)]!;
-  let totE = 0, totS = 0;
-  for (let i = 1; i <= mv.dias; i++) { const x = dia(iso(mv.a, mv.m, i)); totE += x.ent; totS += x.sai; }
+  let totE = 0, totS = 0, totI = 0;
+  for (let i = 1; i <= mv.dias; i++) { const x = dia(iso(mv.a, mv.m, i)); totE += x.ent; totS += x.av + x.comp; totI += x.inv; }
+  const mesStr = `${mv.a}-${String(mv.m + 1).padStart(2, "0")}`;
+  totS += gastos.filter((g) => g.data.startsWith(mesStr)).reduce((s, g) => s + Number(g.valor), 0);
   const perf = totE - totS;
-  const faixas: { k: "ent" | "sai" | "av" | "comp"; l: string }[] = modo === "todos"
-    ? [{ k: "ent", l: t("c.entradas") }, { k: "sai", l: t("c.saidas") }, { k: "av", l: t("c.avulsos") }, { k: "comp", l: t("c.comp") }]
-    : [{ k: modo === "entradas" ? "ent" : modo === "comp" ? "comp" : "av", l: "" }];
+  const faixas = modo === "todos" ? COLS : COLS.filter((c) => c.k === modo);
   const rowH = "h-5";
 
   return (
     <div className="flex h-[calc(100dvh-7rem)] flex-col">
       <header className="bg-brand px-4 pt-safe pb-3 text-brand-foreground">
-        <div className="flex items-center justify-between pt-4">
-          <h1 className="text-xl font-bold">{t("cal.title")}</h1>
-          <span className="text-sm capitalize opacity-80">{mv.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</span>
-        </div>
-        <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-brand-foreground/10 p-1">
-          {(["entradas", "comp", "avulsos", "todos"] as Modo[]).map((m) => (
-            <button key={m} onClick={() => setModo(m)} className={cn("rounded-lg py-1.5 text-xs font-medium transition", modo === m ? "bg-mint text-mint-foreground" : "opacity-80")}>{t(`c.${m}` as "c.todos")}</button>
-          ))}
+        <h1 className="pt-4 text-xl font-bold">{t("cal.title")}</h1>
+        <div className="mt-3 flex items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger className="flex shrink-0 items-center gap-1.5 text-xs">
+              <span className="opacity-80">{t("cal.filtroRot")}:</span>
+              <span className="flex items-center gap-1 rounded-full bg-brand-foreground/15 px-3 py-1.5 font-semibold">
+                {modo === "todos" ? t("c.todos") : t(NOME_TIPO[modo])}<ChevronDown className="size-3.5" /></span>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-40">
+              <DropdownMenuRadioGroup value={modo} onValueChange={(v) => setModo(v as Modo)}>
+                {COLS.map((c) => <DropdownMenuRadioItem key={c.k} value={c.k}>{t(c.l)}</DropdownMenuRadioItem>)}
+                <DropdownMenuRadioItem value="todos">{t("c.todos")}</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
+            <button type="button" onClick={() => irPara(vis - 1)} disabled={vis <= 0} aria-label={t("cal.mesAnt")} className="grid size-8 place-items-center rounded-full bg-brand-foreground/10 disabled:opacity-30"><ChevronLeft className="size-4" /></button>
+            <span className="min-w-0 truncate px-1 text-center text-sm font-semibold capitalize">{mv.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</span>
+            <button type="button" onClick={() => irPara(vis + 1)} disabled={vis >= meses.length - 1} aria-label={t("cal.mesProx")} className="grid size-8 place-items-center rounded-full bg-brand-foreground/10 disabled:opacity-30"><ChevronRight className="size-4" /></button>
+          </div>
         </div>
       </header>
       <div ref={ref} className="min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain scroll-pl-6 text-[9px] [scrollbar-width:none]">
         <div className="flex w-max min-w-full">
           <div className="sticky left-0 z-20 w-6 shrink-0 border-r bg-card text-center text-muted-foreground">
-            <div className={cn("sticky top-0 z-30 border-b bg-muted", modo === "todos" ? "h-10" : rowH)} />
+            <div className="sticky top-0 z-30 h-10 border-b bg-muted" />
             {Array.from({ length: 31 }, (_, i) => <div key={i} className={cn(rowH, "flex items-center justify-center border-b")}>{i + 1}</div>)}
           </div>
           {meses.map((M) => (
             <div key={`${M.a}-${M.m}`} className="flex shrink-0 snap-start flex-col border-r-2 border-primary/30" style={{ width: largura || "calc(100vw - 1.5rem)" }}>
               <div className="sticky top-0 z-10 border-b bg-muted font-semibold">
                 <div className={cn(rowH, "flex items-center justify-center capitalize")}>{M.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</div>
-                {modo === "todos" && <div className={cn(rowH, "grid")} style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
-                  {faixas.map((f) => <span key={f.k} className="flex items-center justify-center truncate px-0.5">{f.l}</span>)}</div>}
+                <div className={cn(rowH, "grid")} style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
+                  {faixas.map((f) => <span key={f.k} className="flex items-center justify-center truncate px-0.5">{t(f.l)}</span>)}</div>
               </div>
               {Array.from({ length: 31 }, (_, i) => {
                 if (i >= M.dias) return <div key={i} className={cn(rowH, "border-b bg-muted/40")} />;
                 const d = iso(M.a, M.m, i + 1); const x = dia(d);
                 return (
-                  <button key={i} onClick={() => setSel(d)} className={cn(rowH, "grid border-b text-right tabular-nums", d === hoje && "bg-accent/60")} style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
+                  <div key={i} className={cn(rowH, "grid border-b text-right tabular-nums", d === hoje && "bg-accent/60")} style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
                     {faixas.map((f) => {
                       const v = x[f.k];
-                      const cor = f.k === "ent" ? "text-income" : f.k === "comp" ? (x.atraso ? "text-destructive" : x.breve ? "text-warning" : "text-orange-600 dark:text-orange-400") : "text-expense";
-                      return <span key={f.k} className={cn("truncate border-l px-0.5 font-semibold leading-5", cor)}>{v > 0 ? `${f.k === "ent" ? "+" : "−"}${f.k === "comp" && x.atraso ? "!" : ""}${compact(v)}` : ""}</span>;
+                      const cor = f.k === "comp" && x.atraso ? "text-destructive" : f.k === "comp" && x.breve ? "text-warning" : COR[f.k];
+                      return <button key={f.k} type="button" onClick={() => setSel({ d, tipo: f.k })} aria-label={`${formatDate(d)} · ${t(f.l)}`}
+                        className={cn("truncate border-l px-0.5 font-semibold leading-5 active:bg-accent", cor)}>{v > 0 ? `${f.k === "ent" ? "+" : "−"}${f.k === "comp" && x.atraso ? "!" : ""}${compact(v)}` : ""}</button>;
                     })}
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -115,38 +137,91 @@ function Calendario() {
       <footer className="border-t bg-card px-4 py-2 text-xs">
         <div className="flex justify-between"><span>{t("c.totEnt")}</span><span className="font-semibold text-income tabular-nums">+ {formatBRL(totE)}</span></div>
         <div className="flex justify-between"><span>{t("c.totSai")}</span><span className="font-semibold text-expense tabular-nums">− {formatBRL(totS)}</span></div>
+        {totI > 0 && <div className="flex justify-between"><span>{t("c.inv")}</span><span className="font-semibold text-primary tabular-nums">{formatBRL(totI)}</span></div>}
         <div className={cn("mt-1 flex justify-between rounded-lg px-2 py-1 text-sm font-bold", perf >= 0 ? "bg-income/10 text-income" : "bg-destructive/10 text-destructive")}>
           <span>{t("c.perf")}</span><span className="tabular-nums">{perf >= 0 ? "+" : "−"} {formatBRL(Math.abs(perf))}</span></div>
       </footer>
-      {sel && <DiaDialog d={sel} onClose={() => setSel(null)} movs={[...movimentosDoDia(sel, parcelas, comps, entradas),
-        ...avulsos.filter((a) => a.data === sel).map((a): Mov => ({ key: "a" + a.id, tipo: "out", titulo: a.descricao, sub: t("c.avulsos"), valor: Number(a.valor), data: sel }))]} />}
+      {sel && <DiaDialog d={sel.d} tipoInicial={sel.tipo} itens={dia(sel.d).its} onClose={() => setSel(null)} />}
     </div>
   );
 }
 
-function DiaDialog({ d, onClose, movs }: { d: string; onClose: () => void; movs: Mov[] }) {
-  const refresh = useRefresh();
-  const [desc, setDesc] = useState(""); const [valor, setValor] = useState(""); const [rec, setRec] = useState(false); const [busy, setBusy] = useState(false);
+const ACAO: Record<Tipo, Key> = { ent: "cal.recebi", av: "cal.paguei", comp: "cal.paguei", inv: "cal.investi" };
+
+function DiaDialog({ d, tipoInicial, itens, onClose }: { d: string; tipoInicial: Tipo; itens: ItemAgenda[]; onClose: () => void }) {
+  const refresh = useRefresh(); const { data: perfil } = usePerfil(); const { data: cats = [] } = useCategorias(); const { data: topicos = [] } = useTopicos();
+  const hoje = todayISO();
+  const [tipo, setTipo] = useState<Tipo>(tipoInicial);
+  const [desc, setDesc] = useState(""); const [valor, setValor] = useState(""); const [topico, setTopico] = useState("");
+  const [rep, setRep] = useState<"uma" | "vezes" | "sempre">("uma"); const [vezes, setVezes] = useState("12");
+  const [busy, setBusy] = useState(false);
+  const [datas, setDatas] = useState<Record<string, string>>({});
+
+  async function rodar(f: () => Promise<void>) {
+    setBusy(true);
+    try { await f(); refresh(); } catch (err) { toast.error((err as Error).message); } finally { setBusy(false); }
+  }
   async function salvar(e: React.FormEvent) {
     e.preventDefault(); const v = Number(valor.replace(",", "."));
     if (!(v > 0)) return void toast.error(t("common.valorInvalido"));
-    setBusy(true);
-    const { error } = await supabase.from("entradas").insert({ descricao: desc, valor: v, data_recebimento: d, recorrente: rec });
-    setBusy(false);
-    if (error) return void toast.error(error.message);
-    toast.success(t("common.salvo")); setDesc(""); setValor(""); setRec(false); refresh();
+    const n = rep === "uma" ? 1 : rep === "sempre" ? null : parseInt(vezes);
+    if (n !== null && !(n >= 1 && n <= 999)) return void toast.error(t("cal.vezesInvalido"));
+    await rodar(async () => {
+      await registrar({ tipo, descricao: desc.trim(), valor: v, data: d, vezes: n, topicoId: topico || null }, cats);
+      toast.success(t("common.salvo")); setDesc(""); setValor(""); setRep("uma");
+    });
   }
+  const opt = (on: boolean) => cn("rounded-xl border px-3 py-2 text-left text-sm", on && "border-primary bg-accent font-medium");
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader><DialogTitle className="capitalize">{formatLongDate(fromISO(d))}</DialogTitle></DialogHeader>
-        <MovList items={movs} empty={t("cal.nada")} />
+        {!itens.length && <p className="py-2 text-center text-sm text-muted-foreground">{t("cal.nada")}</p>}
+        <div className="divide-y">
+          {itens.map((it) => (
+            <div key={it.key} className="space-y-2 py-3">
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{it.titulo}</p>
+                  <p className="text-xs text-muted-foreground">{t(NOME_TIPO[it.tipo])}{it.sub ? ` · ${it.sub}` : ""} · {it.confirmado ? t("cal.feito", { d: formatDate(it.data) }) : t("cal.prevista", { d: formatDate(it.prevista) })}</p>
+                </div>
+                <span className={cn("font-semibold tabular-nums", COR[it.tipo])}>{it.tipo === "ent" ? "+" : "−"} {formatBRL(it.valor)}</span>
+              </div>
+              {it.confirmado ? (
+                <div className="flex items-center justify-between text-xs">
+                  <span className="flex items-center gap-1 text-income"><Check className="size-4" />{t(ACAO[it.tipo])}</span>
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => rodar(() => desfazer(it, perfil))}>{t("comp.desfazer")}</Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Input type="date" aria-label={t("cal.data")} value={datas[it.key] ?? hoje} onChange={(e) => setDatas({ ...datas, [it.key]: e.target.value })} className="h-8 flex-1" />
+                  <Button size="sm" disabled={busy} onClick={() => rodar(() => confirmar(it, datas[it.key] || hoje, perfil))}>{t(ACAO[it.tipo])}</Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
         <form onSubmit={salvar} className="space-y-3 border-t pt-3">
-          <p className="text-sm font-semibold text-income">+ {t("cal.novoProvento")}</p>
-          <F l={t("common.descricao")} id="cd"><Input id="cd" required value={desc} onChange={(e) => setDesc(e.target.value)} /></F>
+          <p className="text-sm font-semibold">{t("cal.oQue")}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {COLS.map((c) => <button key={c.k} type="button" onClick={() => setTipo(c.k)} className={opt(tipo === c.k)}>{t(c.l)}</button>)}
+          </div>
+          <F l={t("cal.descricao")} id="cd"><Input id="cd" required value={desc} onChange={(e) => setDesc(e.target.value)} /></F>
           <F l={t("common.valor")} id="cv"><Input id="cv" inputMode="decimal" required value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" /></F>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rec} onChange={(e) => setRec(e.target.checked)} />{t("mov.todoMes")}</label>
-          <Button type="submit" disabled={busy} className="w-full">{busy ? t("common.salvando") : t("common.salvar")}</Button>
+          {tipo === "comp" && <F l={t("comp.topico")} id="ct"><select id="ct" value={topico} onChange={(e) => setTopico(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">{t("topico.sem")}</option>{topicos.map((tp) => <option key={tp.id} value={tp.id}>{tp.nome}</option>)}</select></F>}
+          <p className="text-sm font-medium">{t("cal.repete")}</p>
+          <div className="grid gap-2">
+            <button type="button" onClick={() => setRep("uma")} className={opt(rep === "uma")}>{t("cal.unica")}</button>
+            <div className={cn(opt(rep === "vezes"), "flex items-center gap-2")} onClick={() => setRep("vezes")}>
+              <span>{t("cal.vezes")}</span>
+              <Input type="number" min={2} max={999} inputMode="numeric" value={vezes} onFocus={() => setRep("vezes")} onChange={(e) => setVezes(e.target.value)} className="h-8 w-20" aria-label={t("cal.meses")} />
+              <span>{t("cal.meses")}</span>
+            </div>
+            <button type="button" onClick={() => setRep("sempre")} className={opt(rep === "sempre")}>{t("cal.semFim")}
+              {rep === "sempre" && tipo !== "ent" && <span className="block text-xs font-normal text-muted-foreground">{t("cal.semFimInfo")}</span>}</button>
+          </div>
+          <Button type="submit" disabled={busy} className="w-full">{busy ? t("common.salvando") : t("cal.registrar")}</Button>
         </form>
       </DialogContent>
     </Dialog>

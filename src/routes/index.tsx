@@ -3,10 +3,11 @@ import { toast } from "sonner";
 import { Check } from "lucide-react";
 import { PageHeader } from "@/components/cifra/AppShell";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/lib/supabase";
-import { useCompromissos, useConfirmacoes, useEntradas, useParcelas, usePerfil, useRefresh, useReservas } from "@/lib/queries";
+import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntradas, useParcelas, usePerfil, useRefresh, useReservas } from "@/lib/queries";
+import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
+import { confirmar, invCategoriaId } from "@/lib/acoes";
 import { saldoConfirmado } from "@/lib/rules";
-import { entradaNoDia, formatBRL, formatLongDate, todayISO, type Entrada, type Parcela } from "@/lib/finance";
+import { formatBRL, formatLongDate, todayISO } from "@/lib/finance";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -22,26 +23,16 @@ function saudacao(nome: string) {
 
 function Hoje() {
   const { data: parcelas = [] } = useParcelas(); const { data: comps = [] } = useCompromissos(); const { data: entradas = [] } = useEntradas();
+  const { data: avulsos = [] } = useAvulsos(); const { data: cats = [] } = useCategorias();
   const { data: confs = [] } = useConfirmacoes(); const { data: perfil } = usePerfil(); const { data: reservas = [] } = useReservas();
   const refresh = useRefresh();
   const hoje = todayISO();
   const saldo = saldoConfirmado(confs);
-  const ativos = new Set(comps.filter((c) => !c.encerrado).map((c) => c.id));
-  const nomeComp = (p: Parcela) => comps.find((c) => c.id === p.compromisso_id)?.nome ?? "";
-  const parcHoje = parcelas.filter((p) => p.vencimento === hoje && ativos.has(p.compromisso_id));
-  const entHoje = entradas.filter((e) => entradaNoDia(e, hoje));
-  const confirmado = (id: string, d: string) => confs.some((c) => c.origem_id === id && c.data === d);
+  const doDia = montarAgenda({ de: hoje, ate: hoje, parcelas, comps, entradas, avulsos, confs, invCatId: invCategoriaId(cats) });
+  const saidas = doDia.filter((x) => x.tipo !== "ent"); const ents = doDia.filter((x) => x.tipo === "ent");
   const emerg = reservas.find((r) => /emerg/i.test(r.nome));
-
-  async function confEntrada(e: Entrada) {
-    const { error } = await supabase.from("confirmacoes").insert({ tipo: "entrada", origem_id: e.id, data: hoje, valor: Number(e.valor) });
-    if (error) return void toast.error(error.message); refresh();
-  }
-  async function confParcela(p: Parcela) {
-    const { error } = await supabase.from("parcelas").update({ situacao: "paga", data_pagamento: hoje }).eq("id", p.id);
-    if (error) return void toast.error(error.message);
-    const r = await supabase.from("confirmacoes").insert({ tipo: "saida", origem_id: p.id, data: hoje, valor: Number(p.valor) });
-    if (r.error) toast.error(r.error.message); refresh();
+  async function ok(it: ItemAgenda) {
+    try { await confirmar(it, hoje, perfil); refresh(); } catch (e) { toast.error((e as Error).message); }
   }
 
   return (
@@ -54,14 +45,14 @@ function Hoje() {
           <p className="mt-1 text-xs text-muted-foreground">{t("h.saldoInfo")}</p>
         </section>
         <Bloco titulo={t("h.parcHoje")}>
-          {!parcHoje.length && <Vazio />}
-          {parcHoje.map((p) => (
-            <Linha key={p.id} titulo={nomeComp(p)} sub={`${p.numero}`} valor={Number(p.valor)} dir="out" ok={p.situacao === "paga"} okLabel={t("h.pago")} onOk={() => confParcela(p)} />))}
+          {!saidas.length && <Vazio />}
+          {saidas.map((it) => (
+            <Linha key={it.key} titulo={it.titulo} sub={it.sub} valor={it.valor} dir="out" ok={it.confirmado} okLabel={t(it.tipo === "inv" ? "cal.investi" : "h.pago")} onOk={() => ok(it)} />))}
         </Bloco>
         <Bloco titulo={t("h.entHoje")}>
-          {!entHoje.length && <Vazio />}
-          {entHoje.map((e) => (
-            <Linha key={e.id} titulo={e.descricao} valor={Number(e.valor)} dir="in" ok={confirmado(e.id, hoje)} okLabel={t("h.recebido")} onOk={() => confEntrada(e)} />))}
+          {!ents.length && <Vazio />}
+          {ents.map((it) => (
+            <Linha key={it.key} titulo={it.titulo} valor={it.valor} dir="in" ok={it.confirmado} okLabel={t("h.recebido")} onOk={() => ok(it)} />))}
         </Bloco>
         <div className="grid grid-cols-2 gap-3">
           <Link to="/reservas" className="card-soft p-4"><p className="text-xs text-muted-foreground">{t("h.emerg")}</p><p className="mt-1 text-lg font-bold tabular-nums">{formatBRL(Number(emerg?.guardado ?? 0))}</p></Link>
@@ -81,7 +72,7 @@ function Bloco({ titulo, total, dir, children }: { titulo: string; total?: numbe
     </section>
   );
 }
-function Linha({ titulo, sub, valor, dir, ok, okLabel, onOk }: { titulo: string; sub?: string; valor: number; dir: "in" | "out"; ok?: boolean; okLabel?: string; onOk?: () => void }) {
+function Linha({ titulo, sub, valor, dir, ok, okLabel, onOk }: { titulo: string; sub?: string | undefined; valor: number; dir: "in" | "out"; ok?: boolean; okLabel?: string; onOk?: () => void }) {
   return (
     <div className="flex items-center gap-3 py-3">
       <div className="min-w-0 flex-1"><p className="truncate font-medium">{titulo}</p>{sub && <p className="text-xs text-muted-foreground">{sub}</p>}</div>
