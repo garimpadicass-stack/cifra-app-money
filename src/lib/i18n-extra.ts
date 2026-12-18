@@ -5,6 +5,14 @@ const pt = {
   "x.googleSetup": "O login com Google ainda não foi ativado no servidor.", "x.prov": "Provento", "x.desc": "Desconto", "x.mover": "Mover para tópico",
   "x.perfMes": "Resultado do mês", "x.fechar": "Fechar", "x.semInfo": "Responda às perguntas para ter sua meta diária.", "x.erroPerfil": "Não foi possível salvar o perfil. Verifique se a atualização do banco foi executada.",
   "x.pergunta": "Pagamento avulso",
+  "tour.pular": "Pular", "tour.proximo": "Próximo", "tour.voltar": "Voltar", "tour.comecar": "Começar", "tour.rever": "Ver o passo a passo",
+  "tour.0t": "Bem-vindo ao Cifra", "tour.0d": "Em um minuto você vai entender cada tela. O Cifra mostra o que entra, o que sai e quanto sobra, dia a dia.",
+  "tour.1t": "Hoje", "tour.1d": "Seu resumo do dia. O saldo atual começa em zero e só muda com o que você confirma: sobe quando você confirma uma entrada e desce quando confirma um pagamento. Logo abaixo ficam as saídas e entradas de hoje, com o botão Confirmar.",
+  "tour.2t": "Calendário", "tour.2d": "Sua planilha do mês, com uma coluna para Entradas, Avulsos, Compromissos e Investimentos. Use o Filtro para ver só um tipo e as setas para trocar de mês.",
+  "tour.3t": "Registrar e confirmar", "tour.3d": "Toque em uma célula do calendário para abrir o dia. Lá você registra uma entrada, um avulso, um compromisso ou um investimento e diz se ele se repete. Quando pagar ou receber, toque em Paguei ou Recebi e escolha a data real: o lançamento vai para esse dia.",
+  "tour.4t": "Cifra, seu assistente", "tour.4d": "O botão do meio é o Cifra, o assistente financeiro. Ele chega em breve para te ajudar a registrar e entender seus números conversando.",
+  "tour.5t": "Compromissos", "tour.5d": "Suas contas e parcelas organizadas em tópicos, como Apartamento. Cada tópico mostra quanto falta pagar no mês, avisa das parcelas vencidas e traz a previsão do mês seguinte. Toque em um compromisso para marcar parcelas como pagas.",
+  "tour.6t": "Reservas", "tour.6d": "Dinheiro guardado com objetivo. Toque no porquinho para criar uma reserva com meta e vá guardando ou retirando valores.",
   "c.inv": "Investimentos", "cal.filtroRot": "Filtro", "cal.registrar": "Registrar", "cal.oQue": "O que você quer registrar?", "cal.repete": "Isso se repete?", "cal.unica": "Só esta vez", "cal.vezes": "Repete por", "cal.meses": "meses", "cal.semFim": "Todo mês, sem fim", "cal.semFimInfo": "Já deixa lançados os próximos 10 anos.", "cal.recebi": "Recebi", "cal.paguei": "Paguei", "cal.investi": "Investi", "cal.data": "Data", "cal.prevista": "Previsto para {d}", "cal.feito": "Confirmado em {d}", "cal.vezesInvalido": "Informe de 2 a 999 meses.", "cal.descricao": "Descrição", "h.investido": "Investido",
 };
 type XKey = keyof typeof pt;
@@ -15,6 +23,14 @@ const en: Record<XKey, string> = {
   "x.googleSetup": "Google sign-in is not enabled on the server yet.", "x.prov": "Income", "x.desc": "Expense", "x.mover": "Move to topic",
   "x.perfMes": "Month result", "x.fechar": "Close", "x.semInfo": "Answer the questions to get your daily goal.", "x.erroPerfil": "Could not save your profile. Check that the database update was run.",
   "x.pergunta": "One-off payment",
+  "tour.pular": "Skip", "tour.proximo": "Next", "tour.voltar": "Back", "tour.comecar": "Get started", "tour.rever": "Show the walkthrough",
+  "tour.0t": "Welcome to Cifra", "tour.0d": "In a minute you will know every screen. Cifra shows what comes in, what goes out and what is left, day by day.",
+  "tour.1t": "Today", "tour.1d": "Your daily summary. The current balance starts at zero and only changes with what you confirm: up when you confirm income, down when you confirm a payment. Below are today's outflows and income, with a Confirm button.",
+  "tour.2t": "Calendar", "tour.2d": "Your monthly sheet, with a column for Income, One-off, Bills and Investments. Use the Filter to see one type and the arrows to change month.",
+  "tour.3t": "Add and confirm", "tour.3d": "Tap a calendar cell to open the day. There you add income, a one-off, a bill or an investment and say whether it repeats. When you pay or receive, tap Paid or Received and pick the real date: the entry moves to that day.",
+  "tour.4t": "Cifra, your assistant", "tour.4d": "The middle button is Cifra, the financial assistant. It is coming soon to help you add and understand your numbers by chatting.",
+  "tour.5t": "Bills", "tour.5d": "Your bills and installments grouped in topics, like Apartment. Each topic shows what is left to pay this month, warns about overdue installments and shows next month's forecast. Tap a bill to mark installments as paid.",
+  "tour.6t": "Savings", "tour.6d": "Money saved for a goal. Tap the piggy bank to create one with a goal, then add or withdraw amounts.",
   "c.inv": "Investments", "cal.filtroRot": "Filter", "cal.registrar": "Add", "cal.oQue": "What do you want to add?", "cal.repete": "Does it repeat?", "cal.unica": "Just this once", "cal.vezes": "Repeats for", "cal.meses": "months", "cal.semFim": "Every month, no end", "cal.semFimInfo": "Adds the next 10 years.", "cal.recebi": "Received", "cal.paguei": "Paid", "cal.investi": "Invested", "cal.data": "Date", "cal.prevista": "Planned for {d}", "cal.feito": "Confirmed on {d}", "cal.vezesInvalido": "Enter 2 to 999 months.", "cal.descricao": "Description", "h.investido": "Invested",
 };
 const es: Record<XKey, string> = {
@@ -24,6 +40,14 @@ const es: Record<XKey, string> = {
   "x.googleSetup": "El inicio con Google aún no está activado en el servidor.", "x.prov": "Ingreso", "x.desc": "Descuento", "x.mover": "Mover a tema",
   "x.perfMes": "Resultado del mes", "x.fechar": "Cerrar", "x.semInfo": "Responde las preguntas para obtener tu meta diaria.", "x.erroPerfil": "No se pudo guardar el perfil. Verifica que se ejecutó la actualización de la base.",
   "x.pergunta": "Pago suelto",
+  "tour.pular": "Saltar", "tour.proximo": "Siguiente", "tour.voltar": "Volver", "tour.comecar": "Empezar", "tour.rever": "Ver el paso a paso",
+  "tour.0t": "Bienvenido a Cifra", "tour.0d": "En un minuto conocerás cada pantalla. Cifra muestra lo que entra, lo que sale y lo que queda, día a día.",
+  "tour.1t": "Hoy", "tour.1d": "Tu resumen del día. El saldo actual empieza en cero y solo cambia con lo que confirmas: sube al confirmar un ingreso y baja al confirmar un pago. Debajo están las salidas e ingresos de hoy, con el botón Confirmar.",
+  "tour.2t": "Calendario", "tour.2d": "Tu planilla del mes, con una columna para Ingresos, Sueltos, Compromisos e Inversiones. Usa el Filtro para ver un solo tipo y las flechas para cambiar de mes.",
+  "tour.3t": "Registrar y confirmar", "tour.3d": "Toca una celda del calendario para abrir el día. Allí registras un ingreso, un pago suelto, un compromiso o una inversión e indicas si se repite. Cuando pagues o recibas, toca Pagué o Recibí y elige la fecha real: el registro pasa a ese día.",
+  "tour.4t": "Cifra, tu asistente", "tour.4d": "El botón del medio es Cifra, el asistente financiero. Llega pronto para ayudarte a registrar y entender tus números conversando.",
+  "tour.5t": "Compromisos", "tour.5d": "Tus cuentas y cuotas organizadas en temas, como Departamento. Cada tema muestra cuánto falta pagar en el mes, avisa de cuotas vencidas y trae la previsión del mes siguiente. Toca un compromiso para marcar cuotas como pagadas.",
+  "tour.6t": "Ahorros", "tour.6d": "Dinero guardado con un objetivo. Toca el cerdito para crear un ahorro con meta y ve guardando o retirando montos.",
   "c.inv": "Inversiones", "cal.filtroRot": "Filtro", "cal.registrar": "Registrar", "cal.oQue": "¿Qué quieres registrar?", "cal.repete": "¿Se repite?", "cal.unica": "Solo esta vez", "cal.vezes": "Se repite por", "cal.meses": "meses", "cal.semFim": "Cada mes, sin fin", "cal.semFimInfo": "Deja registrados los próximos 10 años.", "cal.recebi": "Recibí", "cal.paguei": "Pagué", "cal.investi": "Invertí", "cal.data": "Fecha", "cal.prevista": "Previsto para {d}", "cal.feito": "Confirmado el {d}", "cal.vezesInvalido": "Indica de 2 a 999 meses.", "cal.descricao": "Descripción", "h.investido": "Invertido",
 };
 export const extra = { pt, en, es };

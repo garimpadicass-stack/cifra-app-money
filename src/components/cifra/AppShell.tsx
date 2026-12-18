@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { CalendarDays, Home, ListChecks, Menu, PiggyBank, LogOut, Moon, UserRound, Languages } from "lucide-react";
+import { CalendarDays, CircleDollarSign, HelpCircle, Home, ListChecks, Menu, MousePointerClick, PiggyBank, LogOut, Moon, Sparkles, UserRound, Languages } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
-import { LangProvider, t, useLang } from "@/lib/i18n";
+import { LangProvider, t, useLang, type Key } from "@/lib/i18n";
 import { FLAGS, isLang, type Lang } from "@/lib/locale";
 import { SUGESTOES, usePerfil } from "@/lib/queries";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -62,10 +63,46 @@ function ComPerfil({ session, children }: { session: Session; children: ReactNod
 
   if (isLoading) return <div className="min-h-screen bg-brand" />;
   if (!error && !perfil && tentou) return <CompletarPerfil onDone={() => refetch()} />;
+  return <ComTour userId={session.user.id}>{children}</ComTour>;
+}
+
+/** Walkthrough: shown once per user on this device, and again from the menu. Each step opens the screen it explains. */
+const PASSOS: { k: number; nav?: number; to?: "/" | "/calendario" | "/compromissos" | "/reservas"; icon: typeof Home }[] = [
+  { k: 0, icon: Sparkles }, { k: 1, nav: 0, to: "/", icon: Home }, { k: 2, nav: 1, to: "/calendario", icon: CalendarDays },
+  { k: 3, nav: 1, to: "/calendario", icon: MousePointerClick }, { k: 4, nav: 2, icon: CircleDollarSign },
+  { k: 5, nav: 3, to: "/compromissos", icon: ListChecks }, { k: 6, nav: 4, to: "/reservas", icon: PiggyBank },
+];
+function ComTour({ userId, children }: { userId: string; children: ReactNode }) {
+  const chave = `cifra-tour-${userId}`;
+  const [passo, setPasso] = useState<number | null>(null);
+  const navigate = useNavigate();
+  useEffect(() => {
+    try { if (!localStorage.getItem(chave)) setPasso(0); } catch { /* storage unavailable: skip the tour */ }
+    const abrir = () => setPasso(0);
+    window.addEventListener("cifra-tour", abrir); return () => window.removeEventListener("cifra-tour", abrir);
+  }, [chave]);
+  function ir(i: number) { const p = PASSOS[i]; if (p?.to) void navigate({ to: p.to }); setPasso(i); }
+  function fechar() { try { localStorage.setItem(chave, "visto"); } catch { /* ignore */ } setPasso(null); void navigate({ to: "/" }); }
+  const p = passo === null ? null : PASSOS[passo]!;
+  const ultimo = passo === PASSOS.length - 1;
   return (
     <div className="mx-auto min-h-screen max-w-md pb-28">
       {children}
-      <BottomNav />
+      <BottomNav destaque={p ? (p.nav ?? -1) : undefined} />
+      {p && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-5 pb-28" role="dialog" aria-modal="true" aria-labelledby="tour-t">
+          <div className="w-full max-w-sm rounded-3xl bg-card p-5 text-card-foreground shadow-2xl">
+            <span className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"><p.icon className="size-6" /></span>
+            <h2 id="tour-t" className="mt-3 text-lg font-bold">{t(`tour.${p.k}t` as Key)}</h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t(`tour.${p.k}d` as Key)}</p>
+            <div className="mt-4 flex justify-center gap-1.5">{PASSOS.map((_, i) => <span key={i} className={cn("h-1.5 rounded-full transition-all", i === passo ? "w-5 bg-primary" : "w-1.5 bg-muted-foreground/30")} />)}</div>
+            <div className="mt-4 flex items-center gap-2">
+              {passo! > 0 ? <Button variant="ghost" onClick={() => ir(passo! - 1)}>{t("tour.voltar")}</Button> : <Button variant="ghost" onClick={fechar}>{t("tour.pular")}</Button>}
+              <Button className="ml-auto rounded-xl" onClick={() => (ultimo ? fechar() : ir(passo! + 1))}>{ultimo ? t("tour.comecar") : t("tour.proximo")}</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -78,21 +115,21 @@ const items = [
   { to: "/reservas", k: "nav.reservas", icon: PiggyBank },
 ] as const;
 
-function BottomNav() {
+function BottomNav({ destaque }: { destaque?: number | undefined }) {
   const path = useLocation({ select: (l) => l.pathname });
   const idx = items.findIndex((i) => i && (i.to === "/" ? path === "/" : path.startsWith(i.to)));
   return (
-    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-safe">
+    <nav className={cn("pointer-events-none fixed inset-x-0 bottom-0 px-4 pb-safe", destaque === undefined ? "z-40" : "z-[60] [&_ul]:pointer-events-none")}>
       <ul className="pointer-events-auto relative mx-auto mb-3 grid max-w-md grid-cols-5 rounded-full bg-brand p-1.5 text-brand-foreground shadow-xl shadow-black/25">
         {idx >= 0 && <span aria-hidden className="absolute inset-y-1.5 rounded-full bg-brand-foreground/15 transition-[left] duration-300 ease-out"
           style={{ left: `calc(0.375rem + ${idx} * (100% - 0.75rem) / 5)`, width: "calc((100% - 0.75rem) / 5)" }} />}
         {items.map((it, i) => it === null ? (
-          <li key="ai" className="relative z-10 flex items-center justify-center">
+          <li key="ai" className={cn("relative z-10 flex items-center justify-center transition-opacity", destaque !== undefined && destaque !== i && "opacity-30")}>
             <button type="button" onClick={() => toast(t("soon"), { description: t("soon.desc") })} aria-label={`${t("nav.assistente")} · ${t("soon")}`}
               className="-mt-6 grid size-14 place-items-center rounded-full bg-mint text-2xl font-extrabold text-mint-foreground shadow-lg ring-4 ring-background">$</button>
           </li>
         ) : (
-          <li key={it.to}>
+          <li key={it.to} className={cn("rounded-full transition", destaque !== undefined && (destaque === i ? "bg-mint/25 ring-2 ring-mint" : "opacity-30"))}>
             <Link to={it.to} activeOptions={{ exact: it.to === "/" }}
               className="relative z-10 flex flex-col items-center gap-0.5 rounded-full py-2 text-[10px] font-medium opacity-60 transition data-[status=active]:opacity-100 [&[data-status=active]_svg]:text-mint">
               <it.icon className="size-5" strokeWidth={1.75} />
@@ -128,6 +165,7 @@ function TopMenu() {
           <SheetHeader><SheetTitle>{t("menu.title")}</SheetTitle></SheetHeader>
           <div className="space-y-1 px-2">
             <Link to="/perfil" onClick={() => setOpen(false)} className={row}><UserRound className="size-5" />{t("menu.perfil")}</Link>
+            <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new Event("cifra-tour")); }} className={row}><HelpCircle className="size-5" />{t("tour.rever")}</button>
             <p className="flex items-center gap-3 px-3 pt-3 text-sm text-muted-foreground"><Languages className="size-4" />{t("menu.idioma")}</p>
             <div className="grid grid-cols-3 gap-2 px-3 pb-2">
               {(["pt", "en", "es"] as const).map((l) => (
