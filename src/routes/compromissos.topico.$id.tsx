@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { useCompromissos, useParcelas, useRefresh, useTopicos } from "@/lib/queries";
-import { resumoTopico } from "@/lib/topicos";
+import { resumoTopico, rotuloAPagar } from "@/lib/topicos";
 import { formatBRL, todayISO } from "@/lib/finance";
 import { t } from "@/lib/i18n";
 
@@ -40,7 +40,7 @@ function Topico() {
   }
   return (
     <>
-      <PageHeader title={sem ? t("topico.sem") : (tp?.nome ?? "…")} subtitle={`${t("topico.aPagarMes")}: − ${formatBRL(r.aPagar)}`}
+      <PageHeader title={sem ? t("topico.sem") : (tp?.nome ?? "…")} subtitle={r.mes ? `${rotuloAPagar(r.mes, todayISO())}: − ${formatBRL(r.aPagar)}` : rotuloAPagar(null, todayISO())}
         back={<Link to="/compromissos" className="inline-flex items-center gap-1 text-sm opacity-80"><ChevronLeft className="size-4" />{t("common.voltar")}</Link>}
         action={<Button onClick={() => setOpen(true)} className="rounded-full bg-mint text-mint-foreground hover:bg-mint/90"><Plus />{t("common.novo")}</Button>} />
       <div className="-mt-5 space-y-3 px-4">

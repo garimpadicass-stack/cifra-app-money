@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { useCompromissos, useParcelas, useRefresh, useTopicos } from "@/lib/queries";
-import { resumoTopico } from "@/lib/topicos";
+import { resumoTopico, rotuloAPagar } from "@/lib/topicos";
 import { formatBRL, todayISO } from "@/lib/finance";
 import { t } from "@/lib/i18n";
 
@@ -46,7 +46,7 @@ function Lista() {
                 <p className="text-xs text-muted-foreground">{t("topico.qtd", { n: g.cs.filter((c) => !c.encerrado).length })}</p>
                 {r.atraso && <p className="mt-1 text-xs font-semibold text-warning">⚠ {t("topico.atraso")}</p>}
               </div>
-              <div className="text-right"><p className="text-xs text-muted-foreground">{t("topico.aPagarMes")}</p><p className="font-semibold tabular-nums text-expense">− {formatBRL(r.aPagar)}</p></div>
+              <div className="text-right"><p className="text-xs text-muted-foreground">{rotuloAPagar(r.mes, hoje)}</p>{r.mes ? <p className="font-semibold tabular-nums text-expense">− {formatBRL(r.aPagar)}</p> : <p className="font-semibold text-income">✓</p>}</div>
               <ChevronRight className="size-4 text-muted-foreground" />
             </Link>
           );
