@@ -89,9 +89,14 @@ function ComTour({ userId, children }: { userId: string; children: ReactNode }) 
     <div className="mx-auto min-h-screen max-w-md pb-28">
       {children}
       <BottomNav destaque={p ? (p.nav ?? -1) : undefined} />
+      {p && <div className="fixed inset-0 z-50 bg-black/55" aria-hidden onClick={(e) => e.stopPropagation()} />}
       {p && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-5 pb-28" role="dialog" aria-modal="true" aria-labelledby="tour-t">
-          <div className="w-full max-w-sm rounded-3xl bg-card p-5 text-card-foreground shadow-2xl">
+        // The balloon starts centred, then slides down to sit just above the menu with its arrow on the tab being explained.
+        <div className="fixed inset-x-0 z-[70] px-4 transition-[bottom,transform] duration-500 ease-out"
+          style={p.nav === undefined ? { bottom: "50%", transform: "translateY(50%)" } : { bottom: "calc(5.25rem + env(safe-area-inset-bottom))", transform: "translateY(0)" }}
+          role="dialog" aria-modal="true" aria-labelledby="tour-t">
+          <div className="relative mx-auto max-w-md">
+          <div key={passo} className="relative rounded-3xl bg-card p-5 text-card-foreground shadow-2xl animate-in fade-in-0 zoom-in-95 duration-300">
             <span className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"><p.icon className="size-6" /></span>
             <h2 id="tour-t" className="mt-3 text-lg font-bold">{t(`tour.${p.k}t` as Key)}</h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t(`tour.${p.k}d` as Key)}</p>
@@ -100,6 +105,11 @@ function ComTour({ userId, children }: { userId: string; children: ReactNode }) 
               {passo! > 0 ? <Button variant="ghost" onClick={() => ir(passo! - 1)}>{t("tour.voltar")}</Button> : <Button variant="ghost" onClick={fechar}>{t("tour.pular")}</Button>}
               <Button className="ml-auto rounded-xl" onClick={() => (ultimo ? fechar() : ir(passo! + 1))}>{ultimo ? t("tour.comecar") : t("tour.proximo")}</Button>
             </div>
+          </div>
+          {p.nav !== undefined && (
+            <span aria-hidden className="absolute -bottom-2.5 size-5 -translate-x-1/2 rotate-45 rounded-sm bg-card transition-[left] duration-500 ease-out"
+              style={{ left: `calc(0.375rem + (${p.nav} + 0.5) * (100% - 0.75rem) / 5)` }} />
+          )}
           </div>
         </div>
       )}
