@@ -24,6 +24,17 @@ function Lista() {
   const semTopico = comps.filter((c) => !c.topico_id || !ids.has(c.topico_id));
   const grupos = [...topicos.map((tp) => ({ id: tp.id, nome: tp.nome, cs: comps.filter((c) => c.topico_id === tp.id) })),
     ...(semTopico.length ? [{ id: "sem", nome: t("topico.sem"), cs: semTopico }] : [])];
+  const [confirma, setConfirma] = useState(false);
+  const ativos = new Set(comps.filter((c) => !c.encerrado).map((c) => c.id));
+  const antigas = parcelas.filter((p) => ativos.has(p.compromisso_id) && p.situacao === "paga" && p.data_pagamento && p.data_pagamento.slice(0, 7) !== p.vencimento.slice(0, 7));
+  async function ajustarTodas() {
+    for (const p of antigas) {
+      const { error } = await supabase.from("parcelas").update({ data_pagamento: p.vencimento }).eq("id", p.id);
+      if (error) return void toast.error(error.message);
+      await supabase.from("confirmacoes").delete().eq("origem_id", p.id);
+    }
+    toast.success(`${antigas.length} parcela(s) ajustada(s)`); setConfirma(false); refresh();
+  }
   async function criar(e: React.FormEvent) {
     e.preventDefault(); if (!nome.trim()) return;
     const { error } = await supabase.from("topicos").insert({ nome: nome.trim() }); if (error) return void toast.error(error.message);
@@ -35,6 +46,14 @@ function Lista() {
         <Button onClick={() => setNovo(!novo)} className="rounded-full bg-mint text-mint-foreground hover:bg-mint/90"><FolderPlus />{t("topico.novo")}</Button>} />
       <div className="-mt-5 space-y-3 px-4">
         {novo && <form onSubmit={criar} className="card-soft flex gap-2 p-3"><Input autoFocus value={nome} onChange={(e) => setNome(e.target.value)} placeholder={t("topico.ex")} aria-label={t("topico.nome")} /><Button type="submit">{t("common.salvar")}</Button></form>}
+        {antigas.length > 0 && (
+          <div className="card-soft space-y-2 border border-warning/40 p-4 text-sm">
+            <p><span className="font-semibold">{antigas.length} parcela(s) pagas</span> foram marcadas num dia diferente do vencimento. Se você só registrou depois de pagar, ajuste: elas passam para a data de vencimento e deixam de mexer no saldo de hoje.</p>
+            {!confirma ? <Button size="sm" variant="secondary" onClick={() => setConfirma(true)}>Ajustar todas</Button>
+              : <div className="flex gap-2"><Button size="sm" onClick={ajustarTodas}>Sim, ajustar {antigas.length}</Button><Button size="sm" variant="ghost" onClick={() => setConfirma(false)}>{t("common.cancelar")}</Button></div>}
+            <p className="text-xs text-muted-foreground">Para escolher uma por uma, abra o compromisso.</p>
+          </div>
+        )}
         {isLoading && <p className="card-soft p-6 text-center text-sm text-muted-foreground">{t("common.carregando")}</p>}
         {!isLoading && !grupos.length && <p className="card-soft p-6 text-center text-sm text-muted-foreground">{t("topico.nenhum")}</p>}
         {grupos.map((g) => {

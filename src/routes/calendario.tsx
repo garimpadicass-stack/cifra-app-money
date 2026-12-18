@@ -263,9 +263,20 @@ function VisaoAno({ ano, hoje, dados, gastos, onMes }: {
     const soma = (f: (x: ItemAgenda) => boolean) => its.filter(f).reduce((s, x) => s + x.valor, 0);
     const ent = soma((x) => x.tipo === "ent"), inv = soma((x) => x.tipo === "inv");
     const sai = soma((x) => x.tipo === "av" || x.tipo === "comp") + gastos.filter((g) => g.data.startsWith(pre)).reduce((s, g) => s + Number(g.valor), 0);
-    return { m, pre, ent, sai, inv, res: ent - sai };
+    const saiPrev = its.filter((x) => (x.tipo === "av" || x.tipo === "comp") && !x.confirmado).reduce((s, x) => s + x.valor, 0);
+    return { m, pre, ent, sai, saiPrev, inv, res: ent - sai };
   });
   const max = Math.max(1, ...linhas.map((l) => Math.max(l.ent, l.sai)));
+  const [aberto, setAberto] = useState<number | null>(null);
+  /** What makes up a month's outflows: grouped by name, split into confirmed and still planned. */
+  const detalhe = (pre: string) => {
+    const m = new Map<string, { titulo: string; tipo: Tipo; pago: number; previsto: number; n: number }>();
+    for (const x of itens) if (x.data.startsWith(pre) && x.tipo !== "ent") {
+      const k = x.tipo + x.titulo; const g = m.get(k) ?? { titulo: x.titulo, tipo: x.tipo, pago: 0, previsto: 0, n: 0 };
+      if (x.confirmado) g.pago += x.valor; else g.previsto += x.valor; g.n++; m.set(k, g);
+    }
+    return [...m.values()].sort((a, b) => b.pago + b.previsto - (a.pago + a.previsto));
+  };
   const tot = linhas.reduce((a, l) => ({ ent: a.ent + l.ent, sai: a.sai + l.sai, inv: a.inv + l.inv }), { ent: 0, sai: 0, inv: 0 });
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
@@ -281,9 +292,24 @@ function VisaoAno({ ano, hoje, dados, gastos, onMes }: {
               <div className="h-1.5 rounded-full bg-expense" style={{ width: `${(l.sai / max) * 100}%` }} />
             </div>}
             <div className="mt-1.5 flex flex-wrap gap-x-3 text-[11px] tabular-nums text-muted-foreground">
-              <span className="text-income">+ {formatBRL(l.ent)}</span><span className="text-expense">− {formatBRL(l.sai)}</span>
+              <span className="text-income">+ {formatBRL(l.ent)}</span><span className="text-expense">− {formatBRL(l.sai)}{l.saiPrev > 0 ? <span className="text-muted-foreground"> ({t("cal.dosQuais", { v: formatBRL(l.saiPrev) })})</span> : null}</span>
               {l.inv > 0 && <span className="text-primary">{t("c.inv")}: {formatBRL(l.inv)}</span>}
+              {l.sai > 0 && <span role="button" tabIndex={0} className="ml-auto font-medium text-primary underline-offset-2 hover:underline"
+                onClick={(e) => { e.stopPropagation(); setAberto(aberto === l.m ? null : l.m); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setAberto(aberto === l.m ? null : l.m); } }}>{t(aberto === l.m ? "cal.ocultar" : "cal.composicao")}</span>}
             </div>
+            {aberto === l.m && (
+              <div className="mt-2 divide-y rounded-xl bg-muted/60 px-3 text-xs" onClick={(e) => e.stopPropagation()}>
+                {detalhe(l.pre).map((g) => (
+                  <div key={g.tipo + g.titulo} className="flex items-center gap-2 py-1.5">
+                    <TipoIcone k={g.tipo} className="size-4" />
+                    <span className="min-w-0 flex-1 truncate">{g.titulo}{g.n > 1 ? ` ×${g.n}` : ""}</span>
+                    {g.pago > 0 && <span className="tabular-nums font-semibold">{t("cal.pago")} {formatBRL(g.pago)}</span>}
+                    {g.previsto > 0 && <span className="tabular-nums text-muted-foreground">{t("cal.aPagar")} {formatBRL(g.previsto)}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
           </button>
         ))}
       </div>

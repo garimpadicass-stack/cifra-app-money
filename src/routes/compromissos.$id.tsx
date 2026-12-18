@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Check, FileText, Paperclip, Pencil, Undo2, Archive } from "lucide-react";
+import { ArrowLeft, CalendarClock, Check, FileText, Paperclip, Pencil, Undo2, Archive } from "lucide-react";
 import { PageHeader } from "@/components/cifra/AppShell";
 import { CompromissoForm } from "@/components/cifra/CompromissoForm";
 import { StatusBadge } from "@/components/cifra/Items";
@@ -24,7 +24,7 @@ function Detalhe() {
   const refresh = useRefresh();
   const [edit, setEdit] = useState(false);
   const [pagar, setPagar] = useState<Parcela | null>(null);
-  const [dataPag, setDataPag] = useState(todayISO()); const [valorPag, setValorPag] = useState("");
+  const [dataPag, setDataPag] = useState(todayISO()); const [corrigir, setCorrigir] = useState(false); const [sel, setSel] = useState<Set<string>>(new Set()); const [valorPag, setValorPag] = useState("");
   const { data: confs = [] } = useConfirmacoes();
   const c = comps.find((x) => x.id === id);
   const ps = todas.filter((p) => p.compromisso_id === id).sort((a, b) => a.numero - b.numero);
@@ -41,6 +41,18 @@ function Detalhe() {
     if (!error) { await supabase.from("confirmacoes").delete().eq("origem_id", pagar.id); await supabase.from("confirmacoes").insert({ tipo: "saida", origem_id: pagar.id, data: dataPag, valor: real }); }
     if (error) return void toast.error(error.message);
     toast.success(`Parcela ${pagar.numero} marcada como paga`); setPagar(null); refresh();
+  }
+  // Installments that were paid long ago but marked as paid on another day (e.g. when they were first entered in the app).
+  const antigas = ps.filter((p) => p.situacao === "paga" && p.data_pagamento && p.data_pagamento.slice(0, 7) !== p.vencimento.slice(0, 7));
+  async function corrigirAntigas() {
+    if (!sel.size) return;
+    const alvo = ps.filter((p) => sel.has(p.id));
+    for (const p of alvo) {
+      const { error } = await supabase.from("parcelas").update({ data_pagamento: p.vencimento }).eq("id", p.id);
+      if (error) return void toast.error(error.message);
+      await supabase.from("confirmacoes").delete().eq("origem_id", p.id);
+    }
+    toast.success(`${alvo.length} parcela(s) ajustada(s)`); setCorrigir(false); refresh();
   }
   async function desfazer(p: Parcela) {
     const { error } = await supabase.from("parcelas").update({ situacao: "pendente", data_pagamento: null }).eq("id", p.id);
@@ -90,6 +102,7 @@ function Detalhe() {
             <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setEdit(true)}><Pencil />Editar</Button>
             <Button variant="outline" className="flex-1 rounded-xl" onClick={encerrar}><Archive />{c.encerrado ? "Reabrir" : "Encerrar"}</Button>
           </div>
+          {antigas.length > 0 && <Button variant="secondary" className="w-full rounded-xl" onClick={() => { setSel(new Set(antigas.map((p) => p.id))); setCorrigir(true); }}><CalendarClock />Ajustar parcelas pagas antes do app ({antigas.length})</Button>}
         </section>
         <section className="card-soft divide-y px-4">
           {ps.map((p) => {
@@ -128,6 +141,22 @@ function Detalhe() {
           <label className="space-y-1.5 text-sm font-medium">Valor pago de verdade (R$)<Input inputMode="decimal" value={valorPag} onChange={(e) => setValorPag(e.target.value)} />
             <span className="block text-xs font-normal text-muted-foreground">Previsto: {formatBRL(Number(pagar?.valor ?? 0))}. Se pagou com juros ou desconto, coloque o valor real: é ele que sai do seu saldo.</span></label>
           <Button className="h-11 rounded-xl" onClick={confirmarPagamento}>Confirmar pagamento</Button>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={corrigir} onOpenChange={setCorrigir}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Parcelas pagas antes do app</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">Estas parcelas estão marcadas como pagas num dia diferente do vencimento. Se você só registrou depois, marque-as: elas passam para a data de vencimento e deixam de mexer no seu saldo de hoje.</p>
+          <div className="divide-y">
+            {antigas.map((p) => (
+              <label key={p.id} className="flex items-center gap-3 py-2 text-sm">
+                <input type="checkbox" className="size-4" checked={sel.has(p.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(p.id); else n.delete(p.id); setSel(n); }} />
+                <span className="flex-1">Parcela {p.numero} · vence {formatDate(p.vencimento)}</span>
+                <span className="text-xs text-muted-foreground">marcada em {formatDate(p.data_pagamento)}</span>
+              </label>
+            ))}
+          </div>
+          <Button className="h-11 rounded-xl" disabled={!sel.size} onClick={corrigirAntigas}>Ajustar {sel.size} parcela(s)</Button>
         </DialogContent>
       </Dialog>
       {edit && <CompromissoForm open={edit} onOpenChange={setEdit} compromisso={c} parcelas={ps} onSaved={() => refresh()} />}
