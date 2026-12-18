@@ -58,3 +58,24 @@ export async function registrar(n: NovoMov, cats: Categoria[]) {
   const id = (r.data as { id: string }).id;
   ok(await supabase.from("parcelas").insert(datas.map((v, i) => ({ compromisso_id: id, numero: i + 1, vencimento: v, valor: n.valor, situacao: "pendente" }))));
 }
+
+/**
+ * Deletes a movement registered by mistake. One-off / investment / income: that record only
+ * (a "no end" income is a single record, so the whole series goes). Bill: the whole commitment with all its installments.
+ */
+export async function excluir(it: ItemAgenda, perfil?: Perfil | null) {
+  if (it.tipo === "comp" && it.compromissoId) {
+    const { data } = ok(await supabase.from("parcelas").select("id").eq("compromisso_id", it.compromissoId));
+    const ids = ((data ?? []) as { id: string }[]).map((p) => p.id);
+    if (ids.length) {
+      ok(await supabase.from("confirmacoes").delete().in("origem_id", ids));
+      ok(await supabase.from("comprovantes").delete().in("parcela_id", ids));
+      ok(await supabase.from("parcelas").delete().eq("compromisso_id", it.compromissoId));
+    }
+    ok(await supabase.from("compromissos").delete().eq("id", it.compromissoId));
+    return;
+  }
+  ok(await supabase.from("confirmacoes").delete().eq("origem_id", it.ref));
+  if (it.tipo === "inv" && it.confirmado) await somarInvestido(perfil, -it.valor);
+  ok(await supabase.from(it.tipo === "ent" ? "entradas" : "avulsos").delete().eq("id", it.ref));
+}

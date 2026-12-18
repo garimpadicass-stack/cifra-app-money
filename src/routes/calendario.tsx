@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, LayoutGrid, Check, ChevronDown, ChevronLeft, ChevronRight, DollarSign } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, LayoutGrid, Trash2, Check, ChevronDown, ChevronLeft, ChevronRight, DollarSign } from "lucide-react";
 import { F } from "@/components/cifra/CompromissoForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntradas, useGastos, useParcelas, usePerfil, useRefresh, useTopicos } from "@/lib/queries";
 import { comecoApp } from "@/lib/diario";
 import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
-import { confirmar, desfazer, invCategoriaId, registrar } from "@/lib/acoes";
+import { confirmar, desfazer, excluir, invCategoriaId, registrar } from "@/lib/acoes";
 import { addDaysISO, formatBRL, formatDate, formatLongDate, fromISO, todayISO } from "@/lib/finance";
 import { getLocale } from "@/lib/locale";
 import { t, type Key } from "@/lib/i18n";
@@ -170,10 +170,13 @@ const ACAO: Record<Tipo, Key> = { ent: "cal.recebi", av: "cal.paguei", comp: "ca
 
 function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: ItemAgenda[]; onClose: () => void }) {
   const refresh = useRefresh(); const { data: perfil } = usePerfil(); const { data: cats = [] } = useCategorias(); const { data: topicos = [] } = useTopicos();
+  const { data: entradas = [] } = useEntradas();
+  const itensEnt = new Map(entradas.filter((e) => e.recorrente).map((e) => [e.id, 2]));
   const hoje = todayISO();
   const [desc, setDesc] = useState(""); const [valor, setValor] = useState(""); const [topico, setTopico] = useState("");
   const [rep, setRep] = useState<"uma" | "vezes" | "sempre">("uma"); const [vezes, setVezes] = useState("12");
   const [busy, setBusy] = useState(false);
+  const [apagar, setApagar] = useState<string | null>(null);
   const [datas, setDatas] = useState<Record<string, string>>({}); const [valores, setValores] = useState<Record<string, string>>({});
 
   async function rodar(f: () => Promise<void>) {
@@ -211,7 +214,17 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
                   <p className="text-xs text-muted-foreground">{it.sub ? `${it.sub} · ` : ""}{it.confirmado ? t("cal.feito", { d: formatDate(it.data) }) : t("cal.prevista", { d: formatDate(it.prevista) })}{it.confirmado && it.valor !== it.previsto ? ` · ${t("cal.previstoV", { v: formatBRL(it.previsto) })}` : ""}</p>
                 </div>
                 <span className={cn("font-semibold tabular-nums", COR[it.tipo])}>{it.tipo === "ent" ? "+ " : it.tipo === "inv" ? "" : "− "}{formatBRL(it.valor)}</span>
+                <button type="button" aria-label={t("common.excluir")} onClick={() => setApagar(apagar === it.key ? null : it.key)} className="-mr-1 grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Trash2 className="size-4" /></button>
               </div>
+              {apagar === it.key && (
+                <div className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-2 text-xs">
+                  <p>{t(it.tipo === "comp" ? "cal.excluirComp" : it.tipo === "ent" && (itensEnt.get(it.ref) ?? 0) > 1 ? "cal.excluirSerie" : "cal.excluirUm")}</p>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="destructive" disabled={busy} onClick={() => rodar(async () => { await excluir(it, perfil); setApagar(null); toast.success(t("common.removido")); })}>{t("common.excluir")}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setApagar(null)}>{t("common.cancelar")}</Button>
+                  </div>
+                </div>
+              )}
               {it.confirmado ? (
                 <div className="flex items-center justify-between text-xs">
                   <span className="flex items-center gap-1 text-income"><Check className="size-4" />{t(ACAO[it.tipo])}</span>
