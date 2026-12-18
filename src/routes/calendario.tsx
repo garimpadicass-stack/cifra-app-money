@@ -44,12 +44,21 @@ function Calendario() {
     return { ent, comp, av, sai: comp + av + gs, atraso, breve };
   };
 
-  useLayoutEffect(() => { const el = ref.current; if (el) el.scrollLeft = el.clientWidth * ANTES; }, []);
-  useEffect(() => {
+  const [largura, setLargura] = useState(0); const posicionado = useRef(false);
+  useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
-    const on = () => setVis(Math.round(el.scrollLeft / el.clientWidth));
-    el.addEventListener("scroll", on, { passive: true }); return () => el.removeEventListener("scroll", on);
+    const medir = () => setLargura(el.clientWidth - 24);
+    medir(); const ro = new ResizeObserver(medir); ro.observe(el); return () => ro.disconnect();
   }, []);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el || !largura || posicionado.current) return;
+    posicionado.current = true; el.scrollLeft = largura * ANTES;
+  }, [largura]);
+  useEffect(() => {
+    const el = ref.current; if (!el || !largura) return;
+    const on = () => setVis(Math.round(el.scrollLeft / largura));
+    el.addEventListener("scroll", on, { passive: true }); return () => el.removeEventListener("scroll", on);
+  }, [largura]);
 
   const mv = meses[Math.min(Math.max(vis, 0), meses.length - 1)]!;
   let totE = 0, totS = 0;
@@ -58,7 +67,7 @@ function Calendario() {
   const faixas: { k: "ent" | "sai" | "av" | "comp"; l: string }[] = modo === "todos"
     ? [{ k: "ent", l: t("c.entradas") }, { k: "sai", l: t("c.saidas") }, { k: "av", l: t("c.avulsos") }, { k: "comp", l: t("c.comp") }]
     : [{ k: modo === "entradas" ? "ent" : modo === "comp" ? "comp" : "av", l: "" }];
-  const rowH = "h-[calc((100dvh-19rem)/32)] min-h-[15px]";
+  const rowH = "h-5";
 
   return (
     <div className="flex h-[calc(100dvh-7rem)] flex-col">
@@ -73,17 +82,18 @@ function Calendario() {
           ))}
         </div>
       </header>
-      <div className="flex min-h-0 flex-1 text-[9px]">
-        <div className="w-6 shrink-0 border-r bg-card text-center text-muted-foreground">
-          <div className={rowH} />
-          {Array.from({ length: 31 }, (_, i) => <div key={i} className={cn(rowH, "flex items-center justify-center border-b")}>{i + 1}</div>)}
-        </div>
-        <div ref={ref} className="flex flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
+      <div ref={ref} className="min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain scroll-pl-6 text-[9px] [scrollbar-width:none]">
+        <div className="flex w-max min-w-full">
+          <div className="sticky left-0 z-20 w-6 shrink-0 border-r bg-card text-center text-muted-foreground">
+            <div className={cn("sticky top-0 z-30 border-b bg-muted", modo === "todos" ? "h-10" : rowH)} />
+            {Array.from({ length: 31 }, (_, i) => <div key={i} className={cn(rowH, "flex items-center justify-center border-b")}>{i + 1}</div>)}
+          </div>
           {meses.map((M) => (
-            <div key={`${M.a}-${M.m}`} className="flex w-full shrink-0 snap-start flex-col border-r-2 border-primary/30">
-              <div className={cn(rowH, "grid border-b bg-muted font-semibold capitalize")} style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
-                {modo === "todos" ? faixas.map((f) => <span key={f.k} className="flex items-center justify-center truncate px-0.5">{f.l}</span>)
-                  : <span className="flex items-center justify-center">{M.d.toLocaleDateString(getLocale(), { month: "long" })}</span>}
+            <div key={`${M.a}-${M.m}`} className="flex shrink-0 snap-start flex-col border-r-2 border-primary/30" style={{ width: largura || "calc(100vw - 1.5rem)" }}>
+              <div className="sticky top-0 z-10 border-b bg-muted font-semibold">
+                <div className={cn(rowH, "flex items-center justify-center capitalize")}>{M.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</div>
+                {modo === "todos" && <div className={cn(rowH, "grid")} style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
+                  {faixas.map((f) => <span key={f.k} className="flex items-center justify-center truncate px-0.5">{f.l}</span>)}</div>}
               </div>
               {Array.from({ length: 31 }, (_, i) => {
                 if (i >= M.dias) return <div key={i} className={cn(rowH, "border-b bg-muted/40")} />;
@@ -93,7 +103,7 @@ function Calendario() {
                     {faixas.map((f) => {
                       const v = x[f.k];
                       const cor = f.k === "ent" ? "text-income" : f.k === "comp" ? (x.atraso ? "text-destructive" : x.breve ? "text-warning" : "text-orange-600 dark:text-orange-400") : "text-expense";
-                      return <span key={f.k} className={cn("truncate border-l px-0.5 font-semibold leading-[15px]", cor)}>{v > 0 ? `${f.k === "ent" ? "+" : "−"}${f.k === "comp" && x.atraso ? "!" : ""}${compact(v)}` : ""}</span>;
+                      return <span key={f.k} className={cn("truncate border-l px-0.5 font-semibold leading-5", cor)}>{v > 0 ? `${f.k === "ent" ? "+" : "−"}${f.k === "comp" && x.atraso ? "!" : ""}${compact(v)}` : ""}</span>;
                     })}
                   </button>
                 );
