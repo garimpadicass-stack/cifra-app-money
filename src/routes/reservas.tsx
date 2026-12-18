@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { PiggyBank } from "lucide-react";
+import { PiggyBank, Plus } from "lucide-react";
 import { PageHeader } from "@/components/cifra/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,8 +37,8 @@ function Reservas() {
         <section className="card-soft p-4">
           {!aberto ? (
             <button type="button" onClick={() => setAberto(true)} className="flex w-full flex-col items-center gap-2 py-3">
-              <span className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary"><PiggyBank className="size-9" /></span>
-              <span className="font-semibold">{t("res.criar")}</span>
+              <span className="relative flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary"><PiggyBank className="size-9" /><span className="absolute -right-0.5 -top-0.5 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground ring-2 ring-card"><Plus className="size-4" strokeWidth={3} /></span></span>
+              <span className="flex items-center gap-1.5 font-semibold"><Plus className="size-4" />{t("res.criar")}</span>
             </button>
           ) : (
             <form onSubmit={criar} className="space-y-3">
