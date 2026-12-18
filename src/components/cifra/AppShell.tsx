@@ -82,18 +82,19 @@ function BottomNav() {
   const path = useLocation({ select: (l) => l.pathname });
   const idx = items.findIndex((i) => i && (i.to === "/" ? path === "/" : path.startsWith(i.to)));
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 bg-brand pb-safe text-brand-foreground">
-      <ul className="relative mx-auto grid max-w-md grid-cols-5">
-        {idx >= 0 && <span aria-hidden className="absolute top-0 h-0.5 w-[20%] rounded-full bg-mint transition-[left] duration-300 ease-out" style={{ left: `${(idx * 100) / 5}%` }} />}
+    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-safe">
+      <ul className="pointer-events-auto relative mx-auto mb-3 grid max-w-md grid-cols-5 rounded-full bg-brand p-1.5 text-brand-foreground shadow-xl shadow-black/25">
+        {idx >= 0 && <span aria-hidden className="absolute inset-y-1.5 rounded-full bg-brand-foreground/15 transition-[left] duration-300 ease-out"
+          style={{ left: `calc(0.375rem + ${idx} * (100% - 0.75rem) / 5)`, width: "calc((100% - 0.75rem) / 5)" }} />}
         {items.map((it, i) => it === null ? (
-          <li key="ai" className="flex items-center justify-center">
+          <li key="ai" className="relative z-10 flex items-center justify-center">
             <button type="button" onClick={() => toast(t("soon"), { description: t("soon.desc") })} aria-label={`${t("nav.assistente")} · ${t("soon")}`}
               className="-mt-6 grid size-14 place-items-center rounded-full bg-mint text-2xl font-extrabold text-mint-foreground shadow-lg ring-4 ring-background">$</button>
           </li>
         ) : (
           <li key={it.to}>
             <Link to={it.to} activeOptions={{ exact: it.to === "/" }}
-              className="flex flex-col items-center gap-1 py-3 text-[10px] font-medium opacity-60 transition data-[status=active]:opacity-100 [&[data-status=active]_svg]:text-mint">
+              className="relative z-10 flex flex-col items-center gap-0.5 rounded-full py-2 text-[10px] font-medium opacity-60 transition data-[status=active]:opacity-100 [&[data-status=active]_svg]:text-mint">
               <it.icon className="size-5" strokeWidth={1.75} />
               <span className="max-w-full truncate px-0.5">{t(it.k)}</span>
             </Link>
