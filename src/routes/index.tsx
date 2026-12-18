@@ -12,7 +12,8 @@ import { descontoDiario, inicioDiario, realDoDia, totalMensal, valorDiario } fro
 import { supabase } from "@/lib/supabase";
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
-import { CalendarCheck } from "lucide-react";
+import { ArrowDown, CalendarCheck } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -51,6 +52,7 @@ function Hoje() {
           <p className={cn("mt-1 text-3xl font-bold tabular-nums", saldo < 0 ? "text-expense" : "text-foreground")}>{saldo < 0 ? "− " : ""}{formatBRL(Math.abs(saldo))}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t("h.saldoInfo")}</p>
         </section>
+        <NovoAvulso />
         <Diario />
         <Bloco titulo={t("h.parcHoje")}>
           {!saidas.length && <Vazio />}
@@ -139,5 +141,41 @@ function Diario() {
         </div>
       )}
     </section>
+  );
+}
+
+/** Big, obvious button to log a one-off payment (a chocolate, a leftover installment…) already paid: it hits the balance and the calendar. */
+function NovoAvulso() {
+  const refresh = useRefresh(); const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false);
+  const [desc, setDesc] = useState(""); const [valor, setValor] = useState(""); const [data, setData] = useState(todayISO());
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault(); const v = Number(valor.replace(/\./g, "").replace(",", "."));
+    if (!(v > 0) || !desc.trim()) return void toast.error(t("common.valorInvalido"));
+    setBusy(true);
+    const { data: a, error } = await supabase.from("avulsos").insert({ descricao: desc.trim(), valor: v, data, categoria_id: null }).select("id").single();
+    const r = error ? null : await supabase.from("confirmacoes").insert({ tipo: "saida", origem_id: (a as { id: string }).id, data, valor: v });
+    setBusy(false);
+    if (error || r?.error) return void toast.error((error ?? r?.error)!.message);
+    toast.success(t("av.salvo")); setDesc(""); setValor(""); setData(todayISO()); setOpen(false); refresh();
+  }
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-2xl bg-expense p-4 text-left text-white shadow-md active:scale-[0.99]">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white/20"><ArrowDown className="size-6" strokeWidth={3} /></span>
+        <span className="flex-1"><span className="block text-base font-bold">{t("av.registrar")}</span><span className="block text-xs opacity-90">{t("av.registrarD")}</span></span>
+        <span className="text-2xl font-light">+</span>
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{t("av.registrar")}</DialogTitle></DialogHeader>
+          <form onSubmit={salvar} className="space-y-3">
+            <label className="block space-y-1 text-sm font-medium">{t("common.descricao")}<Input autoFocus required value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={t("av.ex")} /></label>
+            <label className="block space-y-1 text-sm font-medium">{t("common.valor")}<Input inputMode="decimal" required value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" /></label>
+            <label className="block space-y-1 text-sm font-medium">{t("av.data")}<Input type="date" required value={data} onChange={(e) => setData(e.target.value)} /></label>
+            <Button type="submit" disabled={busy} className="h-11 w-full rounded-xl">{busy ? t("common.salvando") : t("common.salvar")}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
