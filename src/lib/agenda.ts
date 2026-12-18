@@ -30,7 +30,7 @@ export function previstasEntrada(e: Entrada, de: string, ate: string): string[] 
 }
 
 export function montarAgenda(o: {
-  de: string; ate: string; parcelas: Parcela[]; comps: Compromisso[]; entradas: Entrada[]; avulsos: Avulso[]; confs: Confirmacao[]; invCatId?: string | null | undefined;
+  de: string; ate: string; desde?: string | null | undefined; parcelas: Parcela[]; comps: Compromisso[]; entradas: Entrada[]; avulsos: Avulso[]; confs: Confirmacao[]; invCatId?: string | null | undefined;
 }): ItemAgenda[] {
   const byComp = new Map(o.comps.map((c) => [c.id, c]));
   const out: ItemAgenda[] = [];
@@ -60,7 +60,8 @@ export function montarAgenda(o: {
         prevista: prev, data: conf?.data ?? prev, confirmado: !!conf, confId: conf?.id });
     }
   }
-  return out.filter((x) => x.data >= o.de && x.data <= o.ate);
+  const ini = o.desde && o.desde > o.de ? o.desde : o.de;
+  return out.filter((x) => x.data >= ini && x.data <= o.ate);
 }
 
 /** Days to create for a repeated movement: once, `n` months, or "no end" (`null`, capped at `semFim` months). */

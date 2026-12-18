@@ -14,6 +14,8 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { LoginScreen, CompletarPerfil } from "./LoginScreen";
 import { PrimeirosPassos } from "./PrimeirosPassos";
+import { isoParaNum, primeiroDoMes } from "@/lib/diario";
+import { todayISO } from "@/lib/finance";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return <LangProvider><Gate>{children}</Gate></LangProvider>;
@@ -52,6 +54,12 @@ function ComPerfil({ session, children }: { session: Session; children: ReactNod
     if (md.apelido && md.data_nascimento)
       supabase.from("perfis").insert({ apelido: md.apelido, data_nascimento: md.data_nascimento }).then(() => refetch());
   }, [isLoading, perfil, error, tentou, session, refetch]);
+  // Remember the month the person started using the app (see comecoApp): earlier months stay empty.
+  useEffect(() => {
+    if (!perfil || perfil.gastos_mensais?.["_comeco"]) return;
+    const novo = { ...(perfil.gastos_mensais ?? {}), _comeco: isoParaNum(primeiroDoMes(todayISO())) };
+    supabase.from("perfis").update({ gastos_mensais: novo }).eq("user_id", perfil.user_id).then(() => refetch());
+  }, [perfil, refetch]);
   // Suggested categories, once per user.
   useEffect(() => {
     if (!perfil || perfil.categorias_iniciadas) return;

@@ -34,3 +34,13 @@ export function descontoDiario(g: G, hoje: string): number {
 }
 
 export const isoParaNum = (iso: string) => Number(iso.replace(/-/g, ""));
+
+/**
+ * First day the person uses the app (first day of the month they started), kept in perfil.gastos_mensais["_comeco"].
+ * Nothing before it is shown as an outflow or income in any month: that money moved before the app existed for them.
+ */
+export const comecoApp = (g: G): string | null => {
+  const n = g?.["_comeco"]; if (!n) return null;
+  const s = String(n); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+};
+export const primeiroDoMes = (iso: string) => `${iso.slice(0, 7)}-01`;

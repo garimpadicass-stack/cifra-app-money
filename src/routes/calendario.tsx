@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntradas, useGastos, useParcelas, usePerfil, useRefresh, useTopicos } from "@/lib/queries";
+import { comecoApp } from "@/lib/diario";
 import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
 import { confirmar, desfazer, invCategoriaId, registrar } from "@/lib/acoes";
 import { addDaysISO, formatBRL, formatDate, formatLongDate, fromISO, todayISO } from "@/lib/finance";
@@ -39,20 +40,23 @@ function TipoIcone({ k, className }: { k: Tipo; className?: string }) {
 function Calendario() {
   const { data: parcelas = [] } = useParcelas(); const { data: comps = [] } = useCompromissos(); const { data: entradas = [] } = useEntradas();
   const { data: avulsos = [] } = useAvulsos(); const { data: gastos = [] } = useGastos(); const { data: confs = [] } = useConfirmacoes();
-  const { data: cats = [] } = useCategorias();
-  const [modo, setModo] = useState<Modo>("todos"); const [vis, setVis] = useState(ANTES); const [sel, setSel] = useState<{ d: string; tipo: Tipo } | null>(null);
+  const { data: cats = [] } = useCategorias(); const { data: perfil } = usePerfil();
+  const desde = comecoApp(perfil?.gastos_mensais);
+  const [modo, setModo] = useState<Modo>("todos"); const [vis, setVis] = useState(0); const [sel, setSel] = useState<{ d: string; tipo: Tipo } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [ano, setAno] = useState<number | null>(null); const pendente = useRef<number | null>(null);
   const hoje = todayISO(); const base = new Date();
-  const meses = Array.from({ length: ANTES + DEPOIS + 1 }, (_, i) => { const d = new Date(base.getFullYear(), base.getMonth() - ANTES + i, 1); return { a: d.getFullYear(), m: d.getMonth(), dias: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), d }; });
+  // Months shown start at the month the person started using the app (at most ANTES months back).
+  const antes = desde ? Math.min(ANTES, Math.max(0, (base.getFullYear() - Number(desde.slice(0, 4))) * 12 + base.getMonth() - (Number(desde.slice(5, 7)) - 1))) : ANTES;
+  const meses = Array.from({ length: antes + DEPOIS + 1 }, (_, i) => { const d = new Date(base.getFullYear(), base.getMonth() - antes + i, 1); return { a: d.getFullYear(), m: d.getMonth(), dias: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), d }; });
   const de = iso(meses[0]!.a, meses[0]!.m, 1), ult = meses.at(-1)!, ate = iso(ult.a, ult.m, ult.dias);
   const invCat = invCategoriaId(cats);
 
   const porDia = useMemo(() => {
     const m = new Map<string, ItemAgenda[]>();
-    for (const it of montarAgenda({ de, ate, parcelas, comps, entradas, avulsos, confs, invCatId: invCat })) m.set(it.data, [...(m.get(it.data) ?? []), it]);
+    for (const it of montarAgenda({ de, ate, desde, parcelas, comps, entradas, avulsos, confs, invCatId: invCat })) m.set(it.data, [...(m.get(it.data) ?? []), it]);
     return m;
-  }, [de, ate, parcelas, comps, entradas, avulsos, confs, invCat]);
+  }, [de, ate, desde, parcelas, comps, entradas, avulsos, confs, invCat]);
   const dia = (d: string) => {
     const its = porDia.get(d) ?? [];
     const soma = (k: Tipo) => its.filter((x) => x.tipo === k).reduce((s, x) => s + x.valor, 0);
@@ -68,11 +72,11 @@ function Calendario() {
     medir(); const ro = new ResizeObserver(medir); ro.observe(el); return () => ro.disconnect();
   }, []);
   useLayoutEffect(() => {
-    const el = ref.current; if (!el || !largura || posicionado.current) return;
-    posicionado.current = true; el.scrollLeft = largura * ANTES;
+    const el = ref.current; if (!el || !largura || posicionado.current || perfil === undefined) return;
+    posicionado.current = true; el.scrollLeft = largura * antes; setVis(antes);
     // Open on today's row, with a few days above it for context.
     el.scrollTop = Math.max(0, (new Date().getDate() - 4) * 20);
-  }, [largura]);
+  }, [largura, perfil, antes]);
   useEffect(() => {
     const el = ref.current; if (!el || !largura) return;
     const on = () => setVis(Math.round(el.scrollLeft / largura));
@@ -85,7 +89,7 @@ function Calendario() {
   let totE = 0, totS = 0, totI = 0;
   for (let i = 1; i <= mv.dias; i++) { const x = dia(iso(mv.a, mv.m, i)); totE += x.ent; totS += x.av + x.comp; totI += x.inv; }
   const mesStr = `${mv.a}-${String(mv.m + 1).padStart(2, "0")}`;
-  totS += gastos.filter((g) => g.data.startsWith(mesStr)).reduce((s, g) => s + Number(g.valor), 0);
+  totS += gastos.filter((g) => g.data.startsWith(mesStr) && (!desde || g.data >= desde)).reduce((s, g) => s + Number(g.valor), 0);
   const perf = totE - totS;
   const faixas = modo === "todos" ? COLS : COLS.filter((c) => c.k === modo);
   const rowH = "h-5";
@@ -116,7 +120,7 @@ function Calendario() {
           <button type="button" onClick={() => (ano !== null ? setAno(ano + 1) : irPara(vis + 1))} disabled={ano === null && vis >= meses.length - 1} aria-label={t("cal.mesProx")} className="grid size-7 place-items-center rounded-full opacity-80 hover:bg-brand-foreground/10 disabled:opacity-20"><ChevronRight className="size-4" /></button>
         </div>
       </header>
-      {ano !== null && <VisaoAno ano={ano} hoje={hoje} dados={{ parcelas, comps, entradas, avulsos, confs, invCatId: invCat }} gastos={gastos}
+      {ano !== null && <VisaoAno ano={ano} hoje={hoje} dados={{ desde, parcelas, comps, entradas, avulsos, confs, invCatId: invCat }} gastos={gastos}
         onMes={(m) => { const i = meses.findIndex((M) => M.a === ano && M.m === m); setAno(null); if (i >= 0) pendente.current = i; }} />}
       <div ref={ref} className={cn("min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain scroll-pl-6 text-[9px] [scrollbar-width:none]", ano !== null && "hidden")}>
         <div className="flex w-max min-w-full">
@@ -263,8 +267,9 @@ function VisaoAno({ ano, hoje, dados, gastos, onMes }: {
     const soma = (f: (x: ItemAgenda) => boolean) => its.filter(f).reduce((s, x) => s + x.valor, 0);
     const ent = soma((x) => x.tipo === "ent"), inv = soma((x) => x.tipo === "inv");
     const sai = soma((x) => x.tipo === "av" || x.tipo === "comp") + gastos.filter((g) => g.data.startsWith(pre)).reduce((s, g) => s + Number(g.valor), 0);
+    const antes = !!dados.desde && `${pre}-31` < dados.desde;
     const saiPrev = its.filter((x) => (x.tipo === "av" || x.tipo === "comp") && !x.confirmado).reduce((s, x) => s + x.valor, 0);
-    return { m, pre, ent, sai, saiPrev, inv, res: ent - sai };
+    return { m, pre, ent, sai, saiPrev, inv, res: ent - sai, antes };
   });
   const max = Math.max(1, ...linhas.map((l) => Math.max(l.ent, l.sai)));
   const [aberto, setAberto] = useState<number | null>(null);
@@ -281,7 +286,11 @@ function VisaoAno({ ano, hoje, dados, gastos, onMes }: {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
       <div className="space-y-2">
-        {linhas.map((l) => (
+        {linhas.map((l) => l.antes ? (
+          <div key={l.m} className="flex items-center justify-between rounded-2xl border border-dashed px-3 py-2 text-xs text-muted-foreground">
+            <span className="first-letter:uppercase">{new Date(ano, l.m, 1).toLocaleDateString(getLocale(), { month: "long" })}</span><span>{t("cal.antesApp")}</span>
+          </div>
+        ) : (
           <button key={l.m} type="button" onClick={() => onMes(l.m)} className={cn("card-soft block w-full p-3 text-left", l.pre === hoje.slice(0, 7) && "ring-2 ring-primary/50")}>
             <div className="flex items-baseline justify-between">
               <span className="text-sm font-semibold first-letter:uppercase">{new Date(ano, l.m, 1).toLocaleDateString(getLocale(), { month: "long" })}</span>
