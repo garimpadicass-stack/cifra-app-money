@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
-import { gerarVencimentos, todayISO, type Compromisso, type Parcela } from "@/lib/finance";
+import { formatDate, gerarVencimentos, todayISO, type Compromisso, type Parcela } from "@/lib/finance";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,9 +19,25 @@ export function CompromissoForm({ open, onOpenChange, compromisso, parcelas = []
   const [f, setF] = useState({
     nome: c?.nome ?? "", destinatario: c?.destinatario ?? "", valor_parcela: c ? String(c.valor_parcela) : "",
     total_parcelas: c ? String(c.total_parcelas) : "", dia_vencimento: c ? String(c.dia_vencimento) : "10",
-    data_inicio: c?.data_inicio ?? todayISO(), observacoes: c?.observacoes ?? "", ja_pagas: "",
+    data_inicio: c?.data_inicio ?? todayISO(), observacoes: c?.observacoes ?? ""
   });
   const [saving, setSaving] = useState(false);
+  const [pagas, setPagas] = useState<{ id: string; datas: string[]; marcadas: Set<number> } | null>(null);
+  async function salvarPagas() {
+    if (!pagas) return;
+    const nums = [...pagas.marcadas];
+    if (nums.length) {
+      setSaving(true);
+      // Paid before using the app: marked as paid on their own due dates, with no confirmation,
+      // so they are a record only and never change today's balance.
+      for (const n of nums) {
+        const { error } = await supabase.from("parcelas").update({ situacao: "paga", data_pagamento: pagas.datas[n - 1] }).eq("compromisso_id", pagas.id).eq("numero", n);
+        if (error) { setSaving(false); return void toast.error(error.message); }
+      }
+      setSaving(false);
+    }
+    const id = pagas.id; setPagas(null); onSaved(id); onOpenChange(false);
+  }
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
 
   async function save(e: React.FormEvent) {
@@ -42,13 +59,12 @@ export function CompromissoForm({ open, onOpenChange, compromisso, parcelas = []
       } else {
         const { data, error } = await supabase.from("compromissos").insert(row).select("id").single(); if (error) throw error;
         id = data.id as string;
-        // Installments paid before using the app: marked as paid on their own due dates, with no
-        // confirmation, so they never change today's balance (that money left the account long ago).
-        const jaPagas = Math.min(Math.max(parseInt(f.ja_pagas) || 0, 0), total);
-        const { error: ie } = await supabase.from("parcelas").insert(datas.map((v, i) => ({ compromisso_id: id, numero: i + 1, vencimento: v, valor,
-          situacao: i < jaPagas ? "paga" : "pendente", data_pagamento: i < jaPagas ? v : null }))); if (ie) throw ie;
+        const { error: ie } = await supabase.from("parcelas").insert(datas.map((v, i) => ({ compromisso_id: id, numero: i + 1, vencimento: v, valor, situacao: "pendente" }))); if (ie) throw ie;
+        // Second step: ask which installments were already paid before using the app.
+        toast.success(t("comp.criado")); setSaving(false);
+        if (datas[0]! < todayISO()) { setPagas({ id: id!, datas, marcadas: new Set() }); return; }
       }
-      toast.success(c ? t("comp.atualizado") : t("comp.criado"));
+      if (c) toast.success(t("comp.atualizado"));
       onSaved(id!); onOpenChange(false);
     } catch (err) { toast.error((err as Error).message); } finally { setSaving(false); }
   }
@@ -57,7 +73,32 @@ export function CompromissoForm({ open, onOpenChange, compromisso, parcelas = []
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="max-h-[92vh] overflow-y-auto rounded-t-3xl">
         <SheetHeader><SheetTitle>{c ? t("comp.editar") : t("comp.novo")}</SheetTitle></SheetHeader>
+        {pagas ? (
+          <div className="space-y-3 px-4 pb-8">
+            <p className="text-base font-semibold">{t("comp.jaPagas")}</p>
+            <p className="text-xs text-muted-foreground">{t("comp.jaPagasInfo")}</p>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant="secondary" onClick={() => setPagas({ ...pagas, marcadas: new Set(pagas.datas.map((d, i) => [d, i + 1] as const).filter(([d]) => d < todayISO()).map(([, n]) => n)) })}>{t("comp.marcarAteHoje")}</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setPagas({ ...pagas, marcadas: new Set() })}>{t("comp.limpar")}</Button>
+            </div>
+            <div className="max-h-[50vh] divide-y overflow-y-auto rounded-xl border">
+              {pagas.datas.map((d, i) => {
+                const n = i + 1; const on = pagas.marcadas.has(n); const futura = d >= todayISO();
+                return (
+                  <label key={n} className={cn("flex items-center gap-3 px-3 py-2.5", on && "bg-income/10")}>
+                    <span className="w-8 text-right text-sm font-bold tabular-nums text-muted-foreground">{n}</span>
+                    <span className="flex-1 text-sm">{t("comp.vence", { d: formatDate(d) })}{futura && <span className="ml-1 text-xs text-muted-foreground">· {t("comp.aVencer")}</span>}</span>
+                    <input type="checkbox" className="size-5 accent-[var(--income)]" checked={on} onChange={(e) => { const m = new Set(pagas.marcadas); if (e.target.checked) m.add(n); else m.delete(n); setPagas({ ...pagas, marcadas: m }); }} />
+                  </label>
+                );
+              })}
+            </div>
+            <Button type="button" disabled={saving} onClick={salvarPagas} className="h-12 w-full rounded-xl">
+              {pagas.marcadas.size ? t("comp.salvarPagas", { n: pagas.marcadas.size }) : t("comp.nenhumaPaga")}</Button>
+          </div>
+        ) : (
         <form onSubmit={save} className="space-y-4 px-4 pb-8">
+          {!c && <p className="rounded-xl bg-primary/10 px-3 py-2 text-xs text-primary">{t("comp.orientacao")}</p>}
           <F l={t("common.nome")} id="nome"><Input id="nome" required value={f.nome} onChange={set("nome")} placeholder={t("comp.nomeEx")} /></F>
           <F l={t("comp.dest")} id="dest"><Input id="dest" value={f.destinatario} onChange={set("destinatario")} placeholder={t("comp.destEx")} /></F>
           <div className="grid grid-cols-2 gap-3">
@@ -66,13 +107,12 @@ export function CompromissoForm({ open, onOpenChange, compromisso, parcelas = []
             <F l={t("comp.inicio")} id="ini"><Input id="ini" type="date" required value={f.data_inicio} onChange={set("data_inicio")} /></F>
             <F l={t("comp.diaVenc")} id="dia"><Input id="dia" type="number" min={1} max={31} required value={f.dia_vencimento} onChange={set("dia_vencimento")} /></F>
           </div>
-          {!c && <F l={t("comp.jaPagas")} id="jp"><Input id="jp" type="number" min={0} inputMode="numeric" value={f.ja_pagas} onChange={set("ja_pagas")} placeholder="0" />
-            <p className="text-xs text-muted-foreground">{t("comp.jaPagasInfo")}</p></F>}
           <F l={t("comp.topico")} id="top"><select id="top" value={topico} onChange={(e) => setTopico(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">{t("topico.sem")}</option>{topicos.map((tp) => <option key={tp.id} value={tp.id}>{tp.nome}</option>)}</select></F>
           <F l={t("comp.obs")} id="obs"><Textarea id="obs" value={f.observacoes} onChange={set("observacoes")} /></F>
           {c && <p className="text-xs text-muted-foreground">{t("comp.mantidas")}</p>}
           <Button type="submit" disabled={saving} className="h-12 w-full rounded-xl">{saving ? t("common.salvando") : t("common.salvar")}</Button>
         </form>
+        )}
       </SheetContent>
     </Sheet>
   );
