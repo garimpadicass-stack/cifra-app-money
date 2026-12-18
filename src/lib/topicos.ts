@@ -17,9 +17,12 @@ export function resumoTopico(comps: Compromisso[], parcelas: Parcela[], hoje: st
   const proxMes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   const abertas = ps.filter((p) => p.situacao !== "paga" && p.vencimento.slice(0, 7) <= mes);
   const aPagar = abertas.reduce((s, p) => s + Number(p.valor), 0);
-  const vencidas = abertas.filter((p) => p.vencimento < hoje).length;
+  const atrasadas = abertas.filter((p) => p.vencimento < hoje);
+  const vencidas = atrasadas.length;
+  const valorVencido = atrasadas.reduce((s, p) => s + Number(p.valor), 0);
+  const mesesVencidos = [...new Set(atrasadas.map((p) => p.vencimento.slice(0, 7)))].sort();
   const previsao = ps.filter((p) => p.vencimento.startsWith(proxMes)).reduce((s, p) => s + Number(p.valor), 0);
-  return { aPagar, vencidas, atraso: vencidas > 0, proxMes, previsao };
+  return { aPagar, vencidas, valorVencido, mesesVencidos, atraso: vencidas > 0, proxMes, previsao };
 }
 
 /** Month name, with the year when it is not the current one. */
@@ -31,3 +34,7 @@ export function nomeMes(mes: string, hoje: string) {
 
 /** "Previsão para janeiro" — the forecast is always for next month, so the year is left out. */
 export const rotuloPrevisao = (mes: string, _hoje?: string) => t("topico.previsao", { m: nomeMes(mes, mes) });
+
+/** "set, out, nov" — short month names of the overdue months. */
+export const mesesCurtos = (meses: string[]) => meses.map((m) => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1)
+  .toLocaleDateString(getLocale(), { month: "short" }).replace(".", "")).join(", ");

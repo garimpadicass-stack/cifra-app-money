@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { CalendarDays, CircleDollarSign, HelpCircle, Home, ListChecks, Menu, MousePointerClick, PiggyBank, LogOut, Moon, Sparkles, UserRound, Languages } from "lucide-react";
+import { CalendarCheck, CalendarDays, CircleDollarSign, HelpCircle, Home, ListChecks, Menu, MousePointerClick, PiggyBank, LogOut, Moon, Sparkles, UserRound, Languages } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { LangProvider, t, useLang, type Key } from "@/lib/i18n";
@@ -79,12 +79,13 @@ function ComTour({ userId, children }: { userId: string; children: ReactNode }) 
   const navigate = useNavigate();
   useEffect(() => {
     try { if (!localStorage.getItem(chave)) setPasso(0); } catch { /* storage unavailable: skip the tour */ }
-    const abrir = () => setPasso(0);
-    window.addEventListener("cifra-tour", abrir); return () => window.removeEventListener("cifra-tour", abrir);
+    const abrir = () => setPasso(0); const diario = () => setSoDiario(true);
+    window.addEventListener("cifra-tour", abrir); window.addEventListener("cifra-diario", diario);
+    return () => { window.removeEventListener("cifra-tour", abrir); window.removeEventListener("cifra-diario", diario); };
   }, [chave]);
   function ir(i: number) { const p = PASSOS[i]; if (p?.to) void navigate({ to: p.to }); setPasso(i); }
   const chaveIni = `cifra-inicio-${userId}`;
-  const [perguntas, setPerguntas] = useState(false);
+  const [perguntas, setPerguntas] = useState(false); const [soDiario, setSoDiario] = useState(false);
   function fechar() {
     let jaRespondeu = true;
     try { localStorage.setItem(chave, "visto"); jaRespondeu = !!localStorage.getItem(chaveIni); } catch { /* ignore */ }
@@ -99,6 +100,7 @@ function ComTour({ userId, children }: { userId: string; children: ReactNode }) 
       {children}
       <BottomNav destaque={p ? (p.nav ?? -1) : undefined} />
       {perguntas && <PrimeirosPassos onDone={fimPerguntas} />}
+      {soDiario && !perguntas && <PrimeirosPassos soDiario onDone={() => setSoDiario(false)} />}
       {p && <div className="fixed inset-0 z-50 bg-black/55" aria-hidden onClick={(e) => e.stopPropagation()} />}
       {p && (
         // The balloon starts centred, then slides down to sit just above the menu with its arrow on the tab being explained.
@@ -186,6 +188,7 @@ function TopMenu() {
           <div className="space-y-1 px-2">
             <Link to="/perfil" onClick={() => setOpen(false)} className={row}><UserRound className="size-5" />{t("menu.perfil")}</Link>
             <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new Event("cifra-tour")); }} className={row}><HelpCircle className="size-5" />{t("tour.rever")}</button>
+            <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new Event("cifra-diario")); }} className={row}><CalendarCheck className="size-5" />{t("d.ajustar")}</button>
             <p className="flex items-center gap-3 px-3 pt-3 text-sm text-muted-foreground"><Languages className="size-4" />{t("menu.idioma")}</p>
             <div className="grid grid-cols-3 gap-2 px-3 pb-2">
               {(["pt", "en", "es"] as const).map((l) => (

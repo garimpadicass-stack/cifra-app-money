@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { useCompromissos, useParcelas, useRefresh, useTopicos } from "@/lib/queries";
-import { resumoTopico, rotuloPrevisao } from "@/lib/topicos";
+import { mesesCurtos, resumoTopico, rotuloPrevisao } from "@/lib/topicos";
 import { formatBRL, todayISO } from "@/lib/finance";
 import { t } from "@/lib/i18n";
 
@@ -47,14 +47,14 @@ function Lista() {
                   <p className="text-xs text-muted-foreground">{t("topico.qtd", { n: g.cs.filter((c) => !c.encerrado).length })}</p>
                 </div>
                 <div className="shrink-0 text-right">
-                  {r.aPagar > 0 ? <><p className="text-xs text-muted-foreground">{t("topico.faltaMes")}</p><p className="font-semibold tabular-nums text-expense">− {formatBRL(r.aPagar)}</p></>
+                  {r.valorVencido > 0 ? <><p className="text-xs text-muted-foreground">{t("topico.vencido")}</p><p className="font-semibold tabular-nums text-expense">− {formatBRL(r.valorVencido)}</p></>
                     : <p className="text-sm font-semibold text-income">✓ {t("topico.emDia")}</p>}
                 </div>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
               </div>
               {(r.vencidas > 0 || r.previsao > 0) && (
                 <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2 text-[11px]">
-                  <span className="font-semibold text-destructive">{r.vencidas > 0 ? `⚠ ${t("topico.vencidas", { n: r.vencidas })}` : ""}</span>
+                  <span className="font-semibold text-destructive">{r.vencidas > 0 ? `⚠ ${t("topico.vencidasCurto", { n: r.vencidas, m: mesesCurtos(r.mesesVencidos) })}` : ""}</span>
                   {r.previsao > 0 && <span className="ml-auto whitespace-nowrap text-muted-foreground">{rotuloPrevisao(r.proxMes, hoje)}: <span className="tabular-nums">− {formatBRL(r.previsao)}</span></span>}
                 </div>
               )}

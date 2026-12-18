@@ -40,7 +40,7 @@ describe("Cifra v3 rules", () => {
     const p = (id: string, cid: string, v: string, valor: number, situacao: "paga" | "pendente") => ({ id, compromisso_id: cid, numero: 1, vencimento: v, valor, situacao, data_pagamento: null });
     const cs = [c, { ...c, id: "d" }] as never;
     const r = resumoTopico(cs, [p("0", "c", "2026-11-05", 500, "pendente"), p("1", "c", "2026-12-05", 100, "paga"), p("2", "d", "2026-12-20", 250, "pendente"), p("3", "c", "2027-01-05", 100, "pendente"), p("4", "d", "2027-01-20", 250, "pendente")], "2026-12-18");
-    expect(r).toMatchObject({ aPagar: 750, vencidas: 1, proxMes: "2027-01", previsao: 350 });
+    expect(r).toMatchObject({ aPagar: 750, vencidas: 1, valorVencido: 500, mesesVencidos: ["2026-11"], proxMes: "2027-01", previsao: 350 });
     const emDia = resumoTopico(cs, [p("1", "c", "2026-12-05", 100, "paga"), p("2", "d", "2026-12-20", 250, "paga"), p("3", "c", "2027-01-05", 100, "pendente")], "2026-12-18");
     expect(emDia).toMatchObject({ aPagar: 0, vencidas: 0, previsao: 100 });
   });

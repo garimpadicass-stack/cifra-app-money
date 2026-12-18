@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, CalendarClock, LayoutGrid, Check, ChevronDown, ChevronLeft, ChevronRight, DollarSign } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, LayoutGrid, Check, ChevronDown, ChevronLeft, ChevronRight, DollarSign } from "lucide-react";
 import { F } from "@/components/cifra/CompromissoForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,6 +42,7 @@ function Calendario() {
   const { data: cats = [] } = useCategorias();
   const [modo, setModo] = useState<Modo>("todos"); const [vis, setVis] = useState(ANTES); const [sel, setSel] = useState<{ d: string; tipo: Tipo } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const [ano, setAno] = useState<number | null>(null); const pendente = useRef<number | null>(null);
   const hoje = todayISO(); const base = new Date();
   const meses = Array.from({ length: ANTES + DEPOIS + 1 }, (_, i) => { const d = new Date(base.getFullYear(), base.getMonth() - ANTES + i, 1); return { a: d.getFullYear(), m: d.getMonth(), dias: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), d }; });
   const de = iso(meses[0]!.a, meses[0]!.m, 1), ult = meses.at(-1)!, ate = iso(ult.a, ult.m, ult.dias);
@@ -55,7 +56,8 @@ function Calendario() {
   const dia = (d: string) => {
     const its = porDia.get(d) ?? [];
     const soma = (k: Tipo) => its.filter((x) => x.tipo === k).reduce((s, x) => s + x.valor, 0);
-    return { its, ent: soma("ent"), av: soma("av"), comp: soma("comp"), inv: soma("inv"),
+    const feito = (k: Tipo) => its.some((x) => x.tipo === k) && its.filter((x) => x.tipo === k).every((x) => x.confirmado);
+    return { its, ent: soma("ent"), av: soma("av"), comp: soma("comp"), inv: soma("inv"), feito,
       atraso: its.some((x) => x.tipo === "comp" && !x.confirmado && d < hoje), breve: d >= hoje && d <= addDaysISO(hoje, 3) };
   };
 
@@ -76,6 +78,7 @@ function Calendario() {
     const on = () => setVis(Math.round(el.scrollLeft / largura));
     el.addEventListener("scroll", on, { passive: true }); return () => el.removeEventListener("scroll", on);
   }, [largura]);
+  useEffect(() => { if (ano === null && pendente.current !== null && largura) { const i = pendente.current; pendente.current = null; requestAnimationFrame(() => { if (ref.current) ref.current.scrollLeft = largura * i; }); } }, [ano, largura]);
   const irPara = (i: number) => ref.current?.scrollTo({ left: largura * Math.min(Math.max(i, 0), meses.length - 1), behavior: "smooth" });
 
   const mv = meses[Math.min(Math.max(vis, 0), meses.length - 1)]!;
@@ -92,8 +95,11 @@ function Calendario() {
       <header className="bg-brand px-4 pt-safe pb-2.5 text-brand-foreground">
         <div className="flex items-center gap-2 pt-3">
           <h1 className="text-lg font-bold">{t("cal.title")}</h1>
+          <button type="button" onClick={() => setAno(ano === null ? mv.a : null)} aria-pressed={ano !== null}
+            className={cn("ml-auto flex shrink-0 items-center gap-1 rounded-full border border-brand-foreground/20 px-2.5 py-1 text-[11px] font-medium", ano !== null && "bg-brand-foreground text-brand")}>
+            <CalendarRange className="size-3.5" />{t("cal.verAno")}</button>
           <DropdownMenu>
-            <DropdownMenuTrigger className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-brand-foreground/20 px-2.5 py-1 text-[11px] font-medium">
+            <DropdownMenuTrigger className=" flex shrink-0 items-center gap-1 rounded-full border border-brand-foreground/20 px-2.5 py-1 text-[11px] font-medium">
               <span className="opacity-70">{t("cal.filtroRot")}:</span>{modo === "todos" ? t("c.todos") : t(NOME_TIPO[modo])}<ChevronDown className="size-3 opacity-70" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-40">
@@ -105,22 +111,23 @@ function Calendario() {
           </DropdownMenu>
         </div>
         <div className="mt-1.5 flex items-center justify-center gap-3">
-          <button type="button" onClick={() => irPara(vis - 1)} disabled={vis <= 0} aria-label={t("cal.mesAnt")} className="grid size-7 place-items-center rounded-full opacity-80 hover:bg-brand-foreground/10 disabled:opacity-20"><ChevronLeft className="size-4" /></button>
-          <span className="min-w-32 text-center text-sm font-medium first-letter:uppercase">{mv.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</span>
-          <button type="button" onClick={() => irPara(vis + 1)} disabled={vis >= meses.length - 1} aria-label={t("cal.mesProx")} className="grid size-7 place-items-center rounded-full opacity-80 hover:bg-brand-foreground/10 disabled:opacity-20"><ChevronRight className="size-4" /></button>
+          <button type="button" onClick={() => (ano !== null ? setAno(ano - 1) : irPara(vis - 1))} disabled={ano === null && vis <= 0} aria-label={t("cal.mesAnt")} className="grid size-7 place-items-center rounded-full opacity-80 hover:bg-brand-foreground/10 disabled:opacity-20"><ChevronLeft className="size-4" /></button>
+          <span className="min-w-32 text-center text-sm font-medium first-letter:uppercase">{ano !== null ? ano : mv.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</span>
+          <button type="button" onClick={() => (ano !== null ? setAno(ano + 1) : irPara(vis + 1))} disabled={ano === null && vis >= meses.length - 1} aria-label={t("cal.mesProx")} className="grid size-7 place-items-center rounded-full opacity-80 hover:bg-brand-foreground/10 disabled:opacity-20"><ChevronRight className="size-4" /></button>
         </div>
       </header>
-      <div ref={ref} className="min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain scroll-pl-6 text-[9px] [scrollbar-width:none]">
+      {ano !== null && <VisaoAno ano={ano} hoje={hoje} dados={{ parcelas, comps, entradas, avulsos, confs, invCatId: invCat }} gastos={gastos}
+        onMes={(m) => { const i = meses.findIndex((M) => M.a === ano && M.m === m); setAno(null); if (i >= 0) pendente.current = i; }} />}
+      <div ref={ref} className={cn("min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain scroll-pl-6 text-[9px] [scrollbar-width:none]", ano !== null && "hidden")}>
         <div className="flex w-max min-w-full">
           <div className="sticky left-0 z-20 w-6 shrink-0 border-r bg-card text-center text-muted-foreground">
-            <div className="sticky top-0 z-30 h-[calc(3.5rem+1px)] border-b bg-muted" />
+            <div className="sticky top-0 z-30 h-9 border-b bg-muted" />
             {Array.from({ length: 31 }, (_, i) => <div key={i} className={cn(rowH, "flex items-center justify-center border-b", mv.a === base.getFullYear() && mv.m === base.getMonth() && i + 1 === base.getDate() && "bg-primary font-bold text-primary-foreground")}>{i + 1}</div>)}
           </div>
           {meses.map((M) => (
             <div key={`${M.a}-${M.m}`} className="flex shrink-0 snap-start flex-col border-r-2 border-primary/30" style={{ width: largura || "calc(100vw - 1.5rem)" }}>
               <div className="sticky top-0 z-10 border-b bg-muted font-semibold">
-                <div className={cn(rowH, "flex items-center justify-center first-letter:uppercase")}>{M.d.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}</div>
-                <div className="grid h-9 border-t" style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
+                <div className="grid h-9" style={{ gridTemplateColumns: `repeat(${faixas.length}, 1fr)` }}>
                   {faixas.map((f) => <span key={f.k} className="flex min-w-0 flex-col items-center justify-center gap-0.5 border-l px-0.5 first:border-l-0"><TipoIcone k={f.k} /><span className="max-w-full truncate">{t(f.l)}</span></span>)}</div>
               </div>
               {Array.from({ length: 31 }, (_, i) => {
@@ -132,7 +139,7 @@ function Calendario() {
                       const v = x[f.k];
                       const cor = f.k === "comp" && x.atraso ? "text-destructive" : f.k === "comp" && x.breve ? "text-warning" : COR[f.k];
                       return <button key={f.k} type="button" onClick={() => setSel({ d, tipo: f.k })} aria-label={`${formatDate(d)} · ${t(f.l)}`}
-                        className={cn("truncate border-l px-0.5 font-semibold leading-5 active:bg-accent", cor)}>{v > 0 ? `${f.k === "ent" ? "+" : f.k === "inv" ? "" : "−"}${f.k === "comp" && x.atraso ? "!" : ""}${compact(v)}` : ""}</button>;
+                        className={cn("truncate border-l px-0.5 leading-5 active:bg-accent", cor, v > 0 && (x.feito(f.k) ? "font-bold" : "font-medium opacity-55"))}>{v > 0 ? `${f.k === "ent" ? "+" : f.k === "inv" ? "" : "−"}${f.k === "comp" && x.atraso ? "!" : ""}${compact(v)}` : ""}</button>;
                     })}
                   </div>
                 );
@@ -141,10 +148,11 @@ function Calendario() {
           ))}
         </div>
       </div>
-      <footer className="border-t bg-card px-4 py-2 text-xs">
+      <footer className={cn("border-t bg-card px-4 py-2 text-xs", ano !== null && "hidden")}>
         <div className="flex justify-between"><span>{t("c.totEnt")}</span><span className="font-semibold text-income tabular-nums">+ {formatBRL(totE)}</span></div>
         <div className="flex justify-between"><span>{t("c.totSai")}</span><span className="font-semibold text-expense tabular-nums">− {formatBRL(totS)}</span></div>
         {totI > 0 && <div className="flex justify-between"><span>{t("c.inv")}</span><span className="font-semibold text-primary tabular-nums">{formatBRL(totI)}</span></div>}
+        <p className="text-[10px] text-muted-foreground">{t("cal.legenda")}</p>
         <div className={cn("mt-1 flex justify-between rounded-lg px-2 py-1 text-sm font-bold", perf >= 0 ? "bg-income/10 text-income" : "bg-destructive/10 text-destructive")}>
           <span>{t("c.perf")}</span><span className="tabular-nums">{perf >= 0 ? "+" : "−"} {formatBRL(Math.abs(perf))}</span></div>
       </footer>
@@ -241,5 +249,51 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Whole-year overview: one line per month with income, outflows, investments and the month's result. Tap a month to open it. */
+function VisaoAno({ ano, hoje, dados, gastos, onMes }: {
+  ano: number; hoje: string; dados: Omit<Parameters<typeof montarAgenda>[0], "de" | "ate">; gastos: { data: string; valor: number }[]; onMes: (m: number) => void;
+}) {
+  const itens = useMemo(() => montarAgenda({ ...dados, de: `${ano}-01-01`, ate: `${ano}-12-31` }), [ano, dados]);
+  const linhas = Array.from({ length: 12 }, (_, m) => {
+    const pre = `${ano}-${String(m + 1).padStart(2, "0")}`;
+    const its = itens.filter((x) => x.data.startsWith(pre));
+    const soma = (f: (x: ItemAgenda) => boolean) => its.filter(f).reduce((s, x) => s + x.valor, 0);
+    const ent = soma((x) => x.tipo === "ent"), inv = soma((x) => x.tipo === "inv");
+    const sai = soma((x) => x.tipo === "av" || x.tipo === "comp") + gastos.filter((g) => g.data.startsWith(pre)).reduce((s, g) => s + Number(g.valor), 0);
+    return { m, pre, ent, sai, inv, res: ent - sai };
+  });
+  const max = Math.max(1, ...linhas.map((l) => Math.max(l.ent, l.sai)));
+  const tot = linhas.reduce((a, l) => ({ ent: a.ent + l.ent, sai: a.sai + l.sai, inv: a.inv + l.inv }), { ent: 0, sai: 0, inv: 0 });
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div className="space-y-2">
+        {linhas.map((l) => (
+          <button key={l.m} type="button" onClick={() => onMes(l.m)} className={cn("card-soft block w-full p-3 text-left", l.pre === hoje.slice(0, 7) && "ring-2 ring-primary/50")}>
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm font-semibold first-letter:uppercase">{new Date(ano, l.m, 1).toLocaleDateString(getLocale(), { month: "long" })}</span>
+              <span className={cn("text-sm font-bold tabular-nums", l.res >= 0 ? "text-income" : "text-destructive")}>{l.res >= 0 ? "+" : "−"} {formatBRL(Math.abs(l.res))}</span>
+            </div>
+            {(l.ent > 0 || l.sai > 0) && <div className="mt-2 space-y-1">
+              <div className="h-1.5 rounded-full bg-income" style={{ width: `${(l.ent / max) * 100}%` }} />
+              <div className="h-1.5 rounded-full bg-expense" style={{ width: `${(l.sai / max) * 100}%` }} />
+            </div>}
+            <div className="mt-1.5 flex flex-wrap gap-x-3 text-[11px] tabular-nums text-muted-foreground">
+              <span className="text-income">+ {formatBRL(l.ent)}</span><span className="text-expense">− {formatBRL(l.sai)}</span>
+              {l.inv > 0 && <span className="text-primary">{t("c.inv")}: {formatBRL(l.inv)}</span>}
+            </div>
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 rounded-2xl bg-card p-3 text-xs">
+        <div className="flex justify-between"><span>{t("cal.anoEnt")}</span><span className="font-semibold text-income tabular-nums">+ {formatBRL(tot.ent)}</span></div>
+        <div className="flex justify-between"><span>{t("cal.anoSai")}</span><span className="font-semibold text-expense tabular-nums">− {formatBRL(tot.sai)}</span></div>
+        {tot.inv > 0 && <div className="flex justify-between"><span>{t("c.inv")}</span><span className="font-semibold text-primary tabular-nums">{formatBRL(tot.inv)}</span></div>}
+        <div className={cn("mt-1 flex justify-between rounded-lg px-2 py-1 text-sm font-bold", tot.ent - tot.sai >= 0 ? "bg-income/10 text-income" : "bg-destructive/10 text-destructive")}>
+          <span>{t("c.perf")}</span><span className="tabular-nums">{tot.ent - tot.sai >= 0 ? "+" : "−"} {formatBRL(Math.abs(tot.ent - tot.sai))}</span></div>
+      </div>
+    </div>
   );
 }

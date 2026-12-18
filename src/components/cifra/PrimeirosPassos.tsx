@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { CalendarClock, DollarSign, Landmark, Wallet } from "lucide-react";
+import { CalendarCheck, CalendarClock, Car, DollarSign, HeartPulse, Landmark, Pill, ShoppingCart, TreePalm, UtensilsCrossed, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { registrar } from "@/lib/acoes";
-import { toISO, todayISO } from "@/lib/finance";
+import { formatBRL, toISO, todayISO } from "@/lib/finance";
+import { CATS_DIARIO, isoParaNum, totalMensal, valorDiario, type CatDiario } from "@/lib/diario";
 import { useCategorias, usePerfil, useRefresh } from "@/lib/queries";
-import { t } from "@/lib/i18n";
+import { t, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const num = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
@@ -23,17 +24,24 @@ export function proximoDia(dia: number, hoje = todayISO()) {
  * Starter questions shown once after the walkthrough (finished or skipped):
  * current balance, monthly income, monthly bills and money already invested. Every question can be skipped.
  */
-export function PrimeirosPassos({ onDone }: { onDone: () => void }) {
+// Steps: 0 balance · 1 income · 2 bills · 3–8 one everyday category each · 9 daily budget summary · 10 invested.
+const CAT_ICON: Record<CatDiario, typeof Wallet> = { mercado: ShoppingCart, lazer: TreePalm, medicamentos: Pill, saude: HeartPulse, delivery: UtensilsCrossed, transporte: Car };
+const PRIMEIRO_CAT = 3, RESUMO = PRIMEIRO_CAT + CATS_DIARIO.length, ULTIMO = RESUMO + 1;
+
+export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => void; soDiario?: boolean }) {
   const { data: perfil } = usePerfil(); const { data: cats = [] } = useCategorias(); const refresh = useRefresh();
-  const [passo, setPasso] = useState(0); const [busy, setBusy] = useState(false);
+  const [passo, setPasso] = useState(soDiario ? PRIMEIRO_CAT : 0); const [busy, setBusy] = useState(false);
   const [saldo, setSaldo] = useState(""); const [negativo, setNegativo] = useState(false);
   const [ent, setEnt] = useState({ desc: t("ini.salario"), valor: "", dia: "5" });
   const [comp, setComp] = useState({ desc: "", valor: "", dia: "10", vezes: "" });
   const [comps, setComps] = useState<string[]>([]);
   const [inv, setInv] = useState("");
+  const g0 = perfil?.gastos_mensais ?? {};
+  const [cat, setCat] = useState<Record<string, string>>(() => Object.fromEntries(CATS_DIARIO.map((k) => [k, g0[k] ? String(g0[k]).replace(".", ",") : ""])));
   const hoje = todayISO();
 
-  const prox = () => (passo >= 3 ? onDone() : setPasso(passo + 1));
+  const fim = soDiario ? RESUMO : ULTIMO;
+  const prox = () => (passo >= fim ? onDone() : setPasso(passo + 1));
   async function rodar(f: () => Promise<void>, avancar = true) {
     setBusy(true);
     try { await f(); refresh(); if (avancar) prox(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
@@ -67,23 +75,36 @@ export function PrimeirosPassos({ onDone }: { onDone: () => void }) {
       setComps([...comps, comp.desc.trim()]); setComp({ desc: "", valor: "", dia: "10", vezes: "" }); toast.success(t("comp.criado"));
     }, false);
   }
+  const gastos = Object.fromEntries(CATS_DIARIO.map((k) => [k, Math.max(0, num(cat[k] || "0") || 0)]));
+  async function salvarDiario() {
+    if (!perfil) return;
+    await rodar(async () => {
+      // Keep the days already confirmed; the budget starts counting today (or keeps its original start).
+      const antigo = perfil.gastos_mensais ?? {};
+      const dias = Object.fromEntries(Object.entries(antigo).filter(([k]) => k.startsWith("d:")));
+      const novo = { ...dias, ...gastos, _inicio: Number(antigo["_inicio"] ?? isoParaNum(hoje)) };
+      const { error } = await supabase.from("perfis").update({ gastos_mensais: novo }).eq("user_id", perfil.user_id); if (error) throw error;
+    });
+  }
   async function salvarInv() {
     const v = num(inv); if (!(v >= 0) || !perfil) return void toast.error(t("common.valorInvalido"));
     await rodar(async () => { const { error } = await supabase.from("perfis").update({ investimentos: v }).eq("user_id", perfil.user_id); if (error) throw error; });
   }
 
-  const P = [
-    { icon: Wallet, t: t("ini.p0"), d: t("ini.d0") }, { icon: Landmark, t: t("ini.p1"), d: t("ini.d1") },
-    { icon: CalendarClock, t: t("ini.p2"), d: t("ini.d2") }, { icon: DollarSign, t: t("ini.p3"), d: t("ini.d3") },
-  ][passo]!;
+  const ck = passo >= PRIMEIRO_CAT && passo < RESUMO ? CATS_DIARIO[passo - PRIMEIRO_CAT]! : null;
+  const P = ck ? { icon: CAT_ICON[ck], t: t(`ini.cat.${ck}` as Key), d: t("ini.catD") }
+    : passo === RESUMO ? { icon: CalendarCheck, t: t("ini.pDiario"), d: t("ini.dDiario") }
+    : [{ icon: Wallet, t: t("ini.p0"), d: t("ini.d0") }, { icon: Landmark, t: t("ini.p1"), d: t("ini.d1") },
+       { icon: CalendarClock, t: t("ini.p2"), d: t("ini.d2") }][passo] ?? { icon: DollarSign, t: t("ini.p3"), d: t("ini.d3") };
+  const total = totalMensal(gastos); const porDia = valorDiario(gastos, hoje);
   const lbl = "text-xs font-medium text-muted-foreground";
 
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/55 p-4 pb-safe sm:items-center" role="dialog" aria-modal="true" aria-labelledby="ini-t">
       <div key={passo} className="mb-4 w-full max-w-md rounded-3xl bg-card p-5 text-card-foreground shadow-2xl animate-in fade-in-0 slide-in-from-bottom-4 duration-300">
         <div className="flex items-center justify-between">
-          <span className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary"><P.icon className="size-6" /></span>
-          <span className="text-xs text-muted-foreground">{t("ini.passo", { n: passo + 1 })}</span>
+          <span className={cn("grid place-items-center rounded-2xl bg-primary/10 text-primary", ck ? "size-16" : "size-12")}><P.icon className={ck ? "size-8" : "size-6"} /></span>
+          <span className="text-xs text-muted-foreground">{t("ini.passo", { n: passo + 1 - (soDiario ? PRIMEIRO_CAT : 0), t: fim + 1 - (soDiario ? PRIMEIRO_CAT : 0) })}</span>
         </div>
         <h2 id="ini-t" className="mt-3 text-lg font-bold">{P.t}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{P.d}</p>
@@ -108,17 +129,26 @@ export function PrimeirosPassos({ onDone }: { onDone: () => void }) {
             <div className="grid grid-cols-3 gap-2">
               <div><p className={lbl}>{t("ini.valorCurto")}</p><Input inputMode="decimal" placeholder="0,00" value={comp.valor} onChange={(e) => setComp({ ...comp, valor: e.target.value })} /></div>
               <div><p className={lbl}>{t("ini.dia")}</p><Input type="number" min={1} max={31} value={comp.dia} onChange={(e) => setComp({ ...comp, dia: e.target.value })} /></div>
-              <div><p className={lbl}>{t("ini.parcelas")}</p><Input type="number" min={1} max={999} placeholder="∞" value={comp.vezes} onChange={(e) => setComp({ ...comp, vezes: e.target.value })} /></div>
+              <div><p className={lbl}>{t("ini.parcelasFaltam")}</p><Input type="number" min={1} max={999} placeholder="∞" value={comp.vezes} onChange={(e) => setComp({ ...comp, vezes: e.target.value })} /></div>
             </div>
             <p className="text-[11px] text-muted-foreground">{t("ini.semFimDica")}</p>
           </>}
-          {passo === 3 && <Input autoFocus inputMode="decimal" placeholder="0,00" value={inv} onChange={(e) => setInv(e.target.value)} aria-label={t("common.valor")} />}
+          {ck && <Input key={ck} autoFocus inputMode="decimal" placeholder="0,00" value={cat[ck]} onChange={(e) => setCat({ ...cat, [ck]: e.target.value })} aria-label={t("common.valor")} />}
+          {passo === RESUMO && <div className="space-y-1 rounded-2xl bg-muted p-4 text-sm">
+            {CATS_DIARIO.filter((k) => gastos[k]! > 0).map((k) => <p key={k} className="flex justify-between"><span>{t(`ini.catN.${k}` as Key)}</span><span className="tabular-nums">{formatBRL(gastos[k]!)}</span></p>)}
+            <p className="flex justify-between border-t pt-1 font-semibold"><span>{t("ini.porMes")}</span><span className="tabular-nums">{formatBRL(total)}</span></p>
+            <p className="flex items-baseline justify-between pt-2 text-base font-bold text-primary"><span>{t("ini.porDia")}</span><span className="text-2xl tabular-nums">{formatBRL(porDia)}</span></p>
+          </div>}
+          {passo === ULTIMO && <Input autoFocus inputMode="decimal" placeholder="0,00" value={inv} onChange={(e) => setInv(e.target.value)} aria-label={t("common.valor")} />}
         </div>
 
         <div className="mt-5 flex items-center gap-2">
-          <Button variant="ghost" disabled={busy} onClick={prox}>{passo === 2 && comps.length ? t("tour.proximo") : t("tour.pular")}</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => { if (ck) setCat({ ...cat, [ck]: "" }); prox(); }}>{ck ? t("ini.naoGasto") : passo === 2 && comps.length ? t("tour.proximo") : t("tour.pular")}</Button>
           {passo === 2 && <Button variant="outline" className="ml-auto rounded-xl" disabled={busy} onClick={salvarComp}>{t(comps.length ? "ini.addOutro" : "ini.add")}</Button>}
-          {passo !== 2 && <Button className="ml-auto rounded-xl" disabled={busy} onClick={[salvarSaldo, salvarEntrada, salvarComp, salvarInv][passo]}>{passo === 3 ? t("ini.concluir") : t("common.salvar")}</Button>}
+          {ck && <Button className="ml-auto rounded-xl" disabled={busy} onClick={prox}>{t("tour.proximo")}</Button>}
+          {passo === RESUMO && <Button className="ml-auto rounded-xl" disabled={busy || total <= 0} onClick={salvarDiario}>{t("ini.usarDiario")}</Button>}
+          {passo < 2 && <Button className="ml-auto rounded-xl" disabled={busy} onClick={[salvarSaldo, salvarEntrada][passo]}>{t("common.salvar")}</Button>}
+          {passo === ULTIMO && <Button className="ml-auto rounded-xl" disabled={busy} onClick={salvarInv}>{t("ini.concluir")}</Button>}
         </div>
       </div>
     </div>

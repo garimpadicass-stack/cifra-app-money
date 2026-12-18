@@ -18,7 +18,7 @@ export function CompromissoForm({ open, onOpenChange, compromisso, parcelas = []
   const [f, setF] = useState({
     nome: c?.nome ?? "", destinatario: c?.destinatario ?? "", valor_parcela: c ? String(c.valor_parcela) : "",
     total_parcelas: c ? String(c.total_parcelas) : "", dia_vencimento: c ? String(c.dia_vencimento) : "10",
-    data_inicio: c?.data_inicio ?? todayISO(), observacoes: c?.observacoes ?? "",
+    data_inicio: c?.data_inicio ?? todayISO(), observacoes: c?.observacoes ?? "", ja_pagas: "",
   });
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
@@ -42,7 +42,11 @@ export function CompromissoForm({ open, onOpenChange, compromisso, parcelas = []
       } else {
         const { data, error } = await supabase.from("compromissos").insert(row).select("id").single(); if (error) throw error;
         id = data.id as string;
-        const { error: ie } = await supabase.from("parcelas").insert(datas.map((v, i) => ({ compromisso_id: id, numero: i + 1, vencimento: v, valor, situacao: "pendente" }))); if (ie) throw ie;
+        // Installments paid before using the app: marked as paid on their own due dates, with no
+        // confirmation, so they never change today's balance (that money left the account long ago).
+        const jaPagas = Math.min(Math.max(parseInt(f.ja_pagas) || 0, 0), total);
+        const { error: ie } = await supabase.from("parcelas").insert(datas.map((v, i) => ({ compromisso_id: id, numero: i + 1, vencimento: v, valor,
+          situacao: i < jaPagas ? "paga" : "pendente", data_pagamento: i < jaPagas ? v : null }))); if (ie) throw ie;
       }
       toast.success(c ? t("comp.atualizado") : t("comp.criado"));
       onSaved(id!); onOpenChange(false);
@@ -62,6 +66,8 @@ export function CompromissoForm({ open, onOpenChange, compromisso, parcelas = []
             <F l={t("comp.inicio")} id="ini"><Input id="ini" type="date" required value={f.data_inicio} onChange={set("data_inicio")} /></F>
             <F l={t("comp.diaVenc")} id="dia"><Input id="dia" type="number" min={1} max={31} required value={f.dia_vencimento} onChange={set("dia_vencimento")} /></F>
           </div>
+          {!c && <F l={t("comp.jaPagas")} id="jp"><Input id="jp" type="number" min={0} inputMode="numeric" value={f.ja_pagas} onChange={set("ja_pagas")} placeholder="0" />
+            <p className="text-xs text-muted-foreground">{t("comp.jaPagasInfo")}</p></F>}
           <F l={t("comp.topico")} id="top"><select id="top" value={topico} onChange={(e) => setTopico(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">{t("topico.sem")}</option>{topicos.map((tp) => <option key={tp.id} value={tp.id}>{tp.nome}</option>)}</select></F>
           <F l={t("comp.obs")} id="obs"><Textarea id="obs" value={f.observacoes} onChange={set("observacoes")} /></F>
           {c && <p className="text-xs text-muted-foreground">{t("comp.mantidas")}</p>}

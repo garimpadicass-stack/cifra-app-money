@@ -8,6 +8,11 @@ import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
 import { confirmar, invCategoriaId } from "@/lib/acoes";
 import { saldoConfirmado } from "@/lib/rules";
 import { formatBRL, formatLongDate, todayISO } from "@/lib/finance";
+import { descontoDiario, inicioDiario, realDoDia, totalMensal, valorDiario } from "@/lib/diario";
+import { supabase } from "@/lib/supabase";
+import { Input } from "@/components/ui/input";
+import { useState } from "react";
+import { CalendarCheck } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +32,9 @@ function Hoje() {
   const { data: confs = [] } = useConfirmacoes(); const { data: perfil } = usePerfil(); const { data: reservas = [] } = useReservas();
   const refresh = useRefresh();
   const hoje = todayISO();
-  const saldo = saldoConfirmado(confs);
+  const g = perfil?.gastos_mensais;
+  // The daily budget is already taken out of the balance every day (see lib/diario).
+  const saldo = Math.round((saldoConfirmado(confs) - descontoDiario(g, hoje)) * 100) / 100;
   const doDia = montarAgenda({ de: hoje, ate: hoje, parcelas, comps, entradas, avulsos, confs, invCatId: invCategoriaId(cats) });
   const saidas = doDia.filter((x) => x.tipo !== "ent"); const ents = doDia.filter((x) => x.tipo === "ent");
   const emerg = reservas.find((r) => /emerg/i.test(r.nome));
@@ -44,6 +51,7 @@ function Hoje() {
           <p className={cn("mt-1 text-3xl font-bold tabular-nums", saldo < 0 ? "text-expense" : "text-foreground")}>{saldo < 0 ? "− " : ""}{formatBRL(Math.abs(saldo))}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t("h.saldoInfo")}</p>
         </section>
+        <Diario />
         <Bloco titulo={t("h.parcHoje")}>
           {!saidas.length && <Vazio />}
           {saidas.map((it) => (
@@ -88,5 +96,48 @@ function Investimentos({ valor }: { valor: number }) {
       <p className="text-xs text-muted-foreground">{t("h.invest")}</p>
       <p className="mt-1 text-lg font-bold tabular-nums">{formatBRL(valor)}</p>
     </div>
+  );
+}
+
+/** Today's daily budget: already taken from the balance; at the end of the day the person says what they really spent. */
+function Diario() {
+  const { data: perfil } = usePerfil(); const refresh = useRefresh(); const [v, setV] = useState(""); const [busy, setBusy] = useState(false);
+  const hoje = todayISO(); const g = perfil?.gastos_mensais;
+  if (!perfil) return null;
+  const ini = inicioDiario(g);
+  if (totalMensal(g) <= 0 || !ini) return (
+    <button type="button" onClick={() => window.dispatchEvent(new Event("cifra-diario"))} className="card-soft flex w-full items-center gap-3 p-4 text-left">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><CalendarCheck className="size-5" /></span>
+      <span><span className="block font-semibold">{t("d.configurar")}</span><span className="block text-xs text-muted-foreground">{t("d.configurarD")}</span></span>
+    </button>
+  );
+  if (ini > hoje) return null;
+  const orc = valorDiario(g, hoje); const real = realDoDia(g, hoje);
+  async function salvar(valor: number | null) {
+    if (!perfil) return; setBusy(true);
+    const novo: Record<string, number> = { ...(perfil.gastos_mensais ?? {}) };
+    if (valor === null) delete novo[`d:${hoje}`]; else novo[`d:${hoje}`] = valor;
+    const { error } = await supabase.from("perfis").update({ gastos_mensais: novo }).eq("user_id", perfil.user_id);
+    setBusy(false); if (error) return void toast.error(error.message); setV(""); refresh();
+  }
+  function gastei() { const n = Number(v.replace(/\./g, "").replace(",", ".")); if (!(n >= 0) || v.trim() === "") return void toast.error(t("common.valorInvalido")); void salvar(n); }
+  const dif = real !== undefined ? orc - real : 0;
+  return (
+    <section className="card-soft p-4">
+      <div className="flex items-center justify-between"><h2 className="font-semibold">{t("d.titulo")}</h2><span className="font-semibold tabular-nums text-expense">− {formatBRL(real ?? orc)}</span></div>
+      {real === undefined ? <>
+        <p className="mt-1 text-xs text-muted-foreground">{t("d.desc")}</p>
+        <div className="mt-3 flex gap-2">
+          <Input inputMode="decimal" placeholder={String(orc).replace(".", ",")} value={v} onChange={(e) => setV(e.target.value)} className="h-9" aria-label={t("common.valor")} />
+          <Button size="sm" className="h-9" disabled={busy} onClick={gastei}>{t("d.gastei")}</Button>
+          <Button size="sm" variant="outline" className="h-9" disabled={busy} onClick={() => salvar(0)}>{t("d.nada")}</Button>
+        </div>
+      </> : (
+        <div className="mt-1 flex items-center justify-between text-xs">
+          <span className={cn(dif >= 0 ? "text-income" : "text-destructive")}><Check className="mr-1 inline size-3.5" />{t("d.confirmado", { v: formatBRL(real) })} · {dif >= 0 ? t("d.sobrou", { v: formatBRL(dif) }) : t("d.passou", { v: formatBRL(-dif) })}</span>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => salvar(null)}>{t("comp.desfazer")}</Button>
+        </div>
+      )}
+    </section>
   );
 }
