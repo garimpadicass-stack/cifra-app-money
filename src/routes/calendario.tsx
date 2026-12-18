@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, LayoutGrid, Trash2, Check, ChevronDown, ChevronLeft, ChevronRight, DollarSign } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, LayoutGrid, Pencil, Trash2, Check, ChevronDown, ChevronLeft, ChevronRight, DollarSign } from "lucide-react";
 import { F } from "@/components/cifra/CompromissoForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntradas, useGastos, useParcelas, usePerfil, useRefresh, useTopicos } from "@/lib/queries";
 import { comecoApp } from "@/lib/diario";
 import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
-import { confirmar, desfazer, excluir, invCategoriaId, registrar } from "@/lib/acoes";
+import { confirmar, desfazer, editar, excluir, invCategoriaId, registrar } from "@/lib/acoes";
+import { Link } from "@tanstack/react-router";
 import { addDaysISO, formatBRL, formatDate, formatLongDate, fromISO, todayISO } from "@/lib/finance";
 import { getLocale } from "@/lib/locale";
 import { t, type Key } from "@/lib/i18n";
@@ -177,6 +178,8 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
   const [rep, setRep] = useState<"uma" | "vezes" | "sempre">("uma"); const [vezes, setVezes] = useState("12");
   const [busy, setBusy] = useState(false);
   const [apagar, setApagar] = useState<string | null>(null);
+  const [ed, setEd] = useState<{ key: string; descricao: string; valor: string; data: string } | null>(null);
+  const [inicio, setInicio] = useState(d);
   const [datas, setDatas] = useState<Record<string, string>>({}); const [valores, setValores] = useState<Record<string, string>>({});
 
   async function rodar(f: () => Promise<void>) {
@@ -189,7 +192,7 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
     const n = rep === "uma" ? 1 : rep === "sempre" ? null : parseInt(vezes);
     if (n !== null && !(n >= 1 && n <= 999)) return void toast.error(t("cal.vezesInvalido"));
     await rodar(async () => {
-      await registrar({ tipo, descricao: desc.trim(), valor: v, data: d, vezes: n, topicoId: topico || null }, cats);
+      await registrar({ tipo, descricao: desc.trim(), valor: v, data: inicio || d, vezes: n, topicoId: topico || null }, cats);
       toast.success(t("common.salvo")); setDesc(""); setValor(""); setRep("uma");
     });
   }
@@ -214,8 +217,30 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
                   <p className="text-xs text-muted-foreground">{it.sub ? `${it.sub} · ` : ""}{it.confirmado ? t("cal.feito", { d: formatDate(it.data) }) : t("cal.prevista", { d: formatDate(it.prevista) })}{it.confirmado && it.valor !== it.previsto ? ` · ${t("cal.previstoV", { v: formatBRL(it.previsto) })}` : ""}</p>
                 </div>
                 <span className={cn("font-semibold tabular-nums", COR[it.tipo])}>{it.tipo === "ent" ? "+ " : it.tipo === "inv" ? "" : "− "}{formatBRL(it.valor)}</span>
+                {it.tipo === "comp" && it.compromissoId
+                  ? <Link to="/compromissos/$id" params={{ id: it.compromissoId }} aria-label={t("common.editar")} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Pencil className="size-4" /></Link>
+                  : <button type="button" aria-label={t("common.editar")} onClick={() => setEd(ed?.key === it.key ? null : { key: it.key, descricao: it.titulo, valor: String(it.previsto).replace(".", ","), data: it.tipo === "ent" ? (entradas.find((e) => e.id === it.ref)?.data_recebimento ?? it.prevista) : it.prevista })}
+                    className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Pencil className="size-4" /></button>}
                 <button type="button" aria-label={t("common.excluir")} onClick={() => setApagar(apagar === it.key ? null : it.key)} className="-mr-1 grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Trash2 className="size-4" /></button>
               </div>
+              {ed?.key === it.key && (
+                <div className="space-y-2 rounded-xl border bg-muted/50 p-2">
+                  <Input value={ed.descricao} onChange={(e) => setEd({ ...ed, descricao: e.target.value })} aria-label={t("cal.descricao")} className="h-8" />
+                  <div className="flex gap-2">
+                    <Input inputMode="decimal" value={ed.valor} onChange={(e) => setEd({ ...ed, valor: e.target.value })} aria-label={t("common.valor")} className="h-8 w-28" />
+                    <Input type="date" value={ed.data} onChange={(e) => setEd({ ...ed, data: e.target.value })} aria-label={t("cal.data")} className="h-8 flex-1" />
+                  </div>
+                  {it.tipo === "ent" && entradas.find((e) => e.id === it.ref)?.recorrente && <p className="text-[11px] text-muted-foreground">{t("cal.editarSerie")}</p>}
+                  <div className="flex gap-2">
+                    <Button size="sm" disabled={busy} onClick={() => {
+                      const v = Number(ed.valor.replace(/\./g, "").replace(",", "."));
+                      if (!(v > 0) || !ed.descricao.trim() || !ed.data) return void toast.error(t("comp.confira"));
+                      void rodar(async () => { await editar(it, { descricao: ed.descricao.trim(), valor: v, data: ed.data }); setEd(null); toast.success(t("common.salvo")); });
+                    }}>{t("common.salvar")}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEd(null)}>{t("common.cancelar")}</Button>
+                  </div>
+                </div>
+              )}
               {apagar === it.key && (
                 <div className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-2 text-xs">
                   <p>{t(it.tipo === "comp" ? "cal.excluirComp" : it.tipo === "ent" && (itensEnt.get(it.ref) ?? 0) > 1 ? "cal.excluirSerie" : "cal.excluirUm")}</p>
@@ -234,7 +259,7 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
                 <div className="flex items-end gap-2">
                   <label className="flex-1 text-[11px] text-muted-foreground">{t("cal.data")}
                     <Input type="date" value={datas[it.key] ?? hoje} onChange={(e) => setDatas({ ...datas, [it.key]: e.target.value })} className="h-8" /></label>
-                  <label className="w-28 text-[11px] text-muted-foreground">{t("cal.valorReal")}
+                  <label className="w-24 text-[11px] text-muted-foreground">{t("cal.valorReal")}
                     <Input inputMode="decimal" value={valores[it.key] ?? String(it.valor).replace(".", ",")} onChange={(e) => setValores({ ...valores, [it.key]: e.target.value })} className="h-8" /></label>
                   <Button size="sm" disabled={busy} onClick={() => {
                     const v = Number((valores[it.key] ?? String(it.valor)).replace(/\./g, "").replace(",", "."));
@@ -250,6 +275,7 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
           <p className="flex items-center gap-2 text-sm font-semibold"><TipoIcone k={tipo} className="size-5" />{t(NOVO[tipo])}</p>
           <F l={t("cal.descricao")} id="cd"><Input id="cd" required value={desc} onChange={(e) => setDesc(e.target.value)} /></F>
           <F l={t("common.valor")} id="cv"><Input id="cv" inputMode="decimal" required value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" /></F>
+          <F l={t("cal.comecaEm")} id="ci"><Input id="ci" type="date" required value={inicio} onChange={(e) => setInicio(e.target.value)} /></F>
           {tipo === "comp" && <F l={t("comp.topico")} id="ct"><select id="ct" value={topico} onChange={(e) => setTopico(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">{t("topico.sem")}</option>{topicos.map((tp) => <option key={tp.id} value={tp.id}>{tp.nome}</option>)}</select></F>}
           <p className="text-sm font-medium">{t("cal.repete")}</p>
           <div className="grid gap-2">

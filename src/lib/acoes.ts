@@ -79,3 +79,14 @@ export async function excluir(it: ItemAgenda, perfil?: Perfil | null) {
   if (it.tipo === "inv" && it.confirmado) await somarInvestido(perfil, -it.valor);
   ok(await supabase.from(it.tipo === "ent" ? "entradas" : "avulsos").delete().eq("id", it.ref));
 }
+
+/** Edits a registered movement's name, planned amount and planned day (a bill is edited on its own page). */
+export async function editar(it: ItemAgenda, n: { descricao: string; valor: number; data: string }) {
+  if (it.tipo === "ent") {
+    // For an income that repeats every month, the day moves for the whole series.
+    ok(await supabase.from("entradas").update({ descricao: n.descricao, valor: n.valor, data_recebimento: n.data }).eq("id", it.ref)); return;
+  }
+  if (it.tipo === "av" || it.tipo === "inv") {
+    ok(await supabase.from("avulsos").update({ descricao: n.descricao, valor: n.valor, data: n.data }).eq("id", it.ref));
+  }
+}
