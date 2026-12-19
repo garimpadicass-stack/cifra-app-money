@@ -5,18 +5,20 @@ import { toast } from "sonner";
 import { Check } from "lucide-react";
 import { PageHeader } from "@/components/cifra/AppShell";
 import { Button } from "@/components/ui/button";
-import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntradas, useParcelas, usePerfil, useRefresh, useReservas } from "@/lib/queries";
+import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntradas, useGastos, useParcelas, usePerfil, useRefresh, useReservas } from "@/lib/queries";
 import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
-import { confirmar, invCategoriaId, registrar } from "@/lib/acoes";
+import { confirmar, desfazer, invCategoriaId, registrar } from "@/lib/acoes";
 import { cartoesDe, faturas } from "@/lib/cartao";
+import { beneficiosDe, extrato, saldoBeneficio } from "@/lib/beneficio";
+import { lancarBeneficio } from "@/lib/acoes";
 import { formatBRL, formatDate, formatLongDate, todayISO, type Compromisso, type Parcela } from "@/lib/finance";
 import { ajusteParaSaldo, inicioDiario, realDoDia, saldoApp, totalMensal, valorDiario } from "@/lib/diario";
 import { supabase } from "@/lib/supabase";
 import { Input } from "@/components/ui/input";
 import { useEffect, useState } from "react";
-import { ArrowDown, Bell, CalendarCheck } from "lucide-react";
+import { CalendarCheck, Plus, SlidersHorizontal } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { t } from "@/lib/i18n";
+import { t, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -42,39 +44,51 @@ function Hoje() {
   const doDia = montarAgenda({ de: hoje, ate: hoje, ajustes: g, cartoes, parcelas, comps, entradas, avulsos, confs, invCatId: invCategoriaId(cats) });
   const saidas = doDia.filter((x) => x.tipo !== "ent"); const ents = doDia.filter((x) => x.tipo === "ent");
   const emerg = reservas.find((r) => /emerg/i.test(r.nome));
-  async function ok(it: ItemAgenda) {
-    try { await confirmar(it, hoje, perfil); refresh(); } catch (e) { toast.error((e as Error).message); }
+  const [conf, setConf] = useState<ItemAgenda | null>(null); const [vReal, setVReal] = useState(""); const [busy, setBusy] = useState(false);
+  // Confirming asks for the real amount (it may differ from the planned one); tapping a confirmed item undoes it.
+  function abrir(it: ItemAgenda) { setVReal(paraValor(it.valor)); setConf(it); }
+  async function confirmarReal() {
+    if (!conf) return; const v = lerValor(vReal); if (!(v > 0)) return void toast.error(t("common.valorInvalido"));
+    setBusy(true);
+    try { await confirmar(conf, hoje, perfil, v); setConf(null); refresh(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   }
+  async function desfazerIt(it: ItemAgenda) { try { await desfazer(it, perfil); refresh(); } catch (e) { toast.error((e as Error).message); } }
 
   return (
     <>
       <PageHeader title={saudacao(perfil?.apelido ?? "")} subtitle={formatLongDate(new Date())} />
       <div className="-mt-5 space-y-4 px-4">
         <section className="card-soft p-4">
-          <p className="text-xs text-muted-foreground">{t("home.saldo")}</p>
+          <div className="flex items-center justify-between"><p className="text-xs text-muted-foreground">{t("home.saldo")}</p><AjustarSaldo confs={confs} hoje={hoje} /></div>
           <p className={cn("mt-1 text-3xl font-bold tabular-nums", saldo < 0 ? "text-expense" : "text-foreground")}>{saldo < 0 ? "− " : ""}{formatBRL(Math.abs(saldo))}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{t("h.saldoInfo")}</p>
-          <AjustarSaldo confs={confs} hoje={hoje} />
           <ContasDoMes parcelas={parcelas} comps={comps} saldo={saldo} hoje={hoje} faturasAbertas={faturas(cartoes, avulsos, confs).filter((f) => !f.paga && f.vencimento.slice(0, 7) <= hoje.slice(0, 7))} />
         </section>
-        <Lembretes parcelas={parcelas} comps={comps} faturasAbertas={faturas(cartoes, avulsos, confs).filter((f) => !f.paga)} hoje={hoje} />
+        <div className="grid grid-cols-2 gap-3">
+          <Link to="/reservas" className="card-soft p-4"><p className="text-xs text-muted-foreground">{t("h.emerg")}</p><p className="mt-1 text-lg font-bold tabular-nums">{formatBRL(Number(emerg?.guardado ?? 0))}</p></Link>
+          <Investimentos valor={Number(perfil?.investimentos ?? 0)} />
+        </div>
+        <Vales />
         <NovoAvulso />
         <Diario />
         <Bloco titulo={t("h.parcHoje")}>
           {!saidas.length && <Vazio />}
           {saidas.map((it) => (
-            <Linha key={it.key} titulo={it.titulo} sub={it.sub} valor={it.valor} dir="out" ok={it.confirmado} okLabel={t(it.tipo === "inv" ? "cal.investi" : "h.pago")} onOk={() => ok(it)} />))}
+            <Linha key={it.key} titulo={it.titulo} sub={it.sub} valor={it.valor} dir="out" ok={it.confirmado} okLabel={t(it.tipo === "inv" ? "cal.investi" : "h.pago")} onOk={() => abrir(it)} onUndo={() => desfazerIt(it)} />))}
         </Bloco>
         <Bloco titulo={t("h.entHoje")}>
           {!ents.length && <Vazio />}
           {ents.map((it) => (
-            <Linha key={it.key} titulo={it.titulo} valor={it.valor} dir="in" ok={it.confirmado} okLabel={t("h.recebido")} onOk={() => ok(it)} />))}
+            <Linha key={it.key} titulo={it.titulo} valor={it.valor} dir="in" ok={it.confirmado} okLabel={t("h.recebido")} onOk={() => abrir(it)} onUndo={() => desfazerIt(it)} />))}
         </Bloco>
-        <div className="grid grid-cols-2 gap-3">
-          <Link to="/reservas" className="card-soft p-4"><p className="text-xs text-muted-foreground">{t("h.emerg")}</p><p className="mt-1 text-lg font-bold tabular-nums">{formatBRL(Number(emerg?.guardado ?? 0))}</p></Link>
-          <Investimentos valor={Number(perfil?.investimentos ?? 0)} />
-        </div>
       </div>
+      <Dialog open={!!conf} onOpenChange={(o) => !o && setConf(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{conf?.tipo === "ent" ? t("h.confEntrada") : t("h.confSaida")}</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">{conf?.titulo} · {t("h.previsto", { v: formatBRL(conf?.previsto ?? 0) })}</p>
+          <label className="block space-y-1 text-sm font-medium">{conf?.tipo === "ent" ? t("h.valorRecebido") : t("h.valorPago")}<MoneyInput autoFocus value={vReal} onChange={(e) => setVReal(e.target.value)} /></label>
+          <Button className="h-11 rounded-xl" disabled={busy} onClick={confirmarReal}>{t("common.salvar")}</Button>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -88,12 +102,12 @@ function Bloco({ titulo, total, dir, children }: { titulo: string; total?: numbe
     </section>
   );
 }
-function Linha({ titulo, sub, valor, dir, ok, okLabel, onOk }: { titulo: string; sub?: string | undefined; valor: number; dir: "in" | "out"; ok?: boolean; okLabel?: string; onOk?: () => void }) {
+function Linha({ titulo, sub, valor, dir, ok, okLabel, onOk, onUndo }: { titulo: string; sub?: string | undefined; valor: number; dir: "in" | "out"; ok?: boolean; okLabel?: string; onOk?: () => void; onUndo?: () => void }) {
   return (
     <div className="flex items-center gap-3 py-3">
       <div className="min-w-0 flex-1"><p className="truncate font-medium">{titulo}</p>{sub && <p className="text-xs text-muted-foreground">{sub}</p>}</div>
       <span className={cn("font-semibold tabular-nums", dir === "in" ? "text-income" : "text-expense")}>{dir === "in" ? "+" : "−"} {formatBRL(valor)}</span>
-      {onOk && (ok ? <span className="flex items-center gap-1 text-xs text-income"><Check className="size-4" />{okLabel ?? t("h.confirmado")}</span>
+      {onOk && (ok ? <button type="button" onClick={onUndo} title={t("comp.desfazer")} className="flex items-center gap-1 rounded-full bg-income/10 px-2 py-1 text-xs text-income"><Check className="size-4" />{okLabel ?? t("h.confirmado")}</button>
         : <Button size="sm" onClick={onOk}>{t("h.confirmar")}</Button>)}
     </div>
   );
@@ -154,17 +168,31 @@ function Diario() {
 function NovoAvulso() {
   const refresh = useRefresh(); const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false);
   const { data: perfil } = usePerfil(); const { data: cats = [] } = useCategorias(); const cartoes = cartoesDe(cats, perfil?.gastos_mensais);
-  const [forma, setForma] = useState("debito"); const [parc, setParc] = useState("1");
+  const [meio, setMeio] = useState<"debito" | "credito" | "reserva" | "vale">("debito"); const [parc, setParc] = useState("1");
+  const [cartaoSel, setCartaoSel] = useState(""); const [reservaSel, setReservaSel] = useState(""); const [valeSel, setValeSel] = useState("");
+  const { data: reservas = [] } = useReservas(); const vales = beneficiosDe(cats, perfil?.gastos_mensais);
   useEffect(() => { const abrir = () => setOpen(true); window.addEventListener("cifra-avulso", abrir); return () => window.removeEventListener("cifra-avulso", abrir); }, []);
   const [desc, setDesc] = useState(""); const [valor, setValor] = useState(""); const [data, setData] = useState(todayISO());
   async function salvar(e: React.FormEvent) {
     e.preventDefault(); const v = lerValor(valor);
     if (!(v > 0) || !desc.trim()) return void toast.error(t("common.valorInvalido"));
-    if (forma !== "debito") {
-      // On a credit card: becomes a card purchase (in installments if asked); it leaves the balance when the bill is paid.
+    if (meio !== "debito") {
       setBusy(true);
-      try { await registrar({ tipo: "cart", descricao: desc.trim(), valor: v, data, vezes: Math.max(1, parseInt(parc) || 1), cartaoId: forma }, cats); toast.success(t("cart.compraSalva")); setDesc(""); setValor(""); setData(todayISO()); setOpen(false); refresh(); }
-      catch (err) { toast.error((err as Error).message); } finally { setBusy(false); }
+      try {
+        if (meio === "credito") {
+          // Card purchase: in installments if asked; it leaves the balance only when the bill is paid.
+          const id = cartaoSel || cartoes[0]?.id; if (!id) throw new Error(t("cart.nenhumCriar"));
+          await registrar({ tipo: "cart", descricao: desc.trim(), valor: v, data, vezes: Math.max(1, parseInt(parc) || 1), cartaoId: id }, cats);
+        } else if (meio === "reserva") {
+          // Paid with saved money: it comes out of the reserve, not out of the account balance.
+          const r = reservas.find((x) => x.id === (reservaSel || reservas[0]?.id)); if (!r) throw new Error(t("av.semReserva"));
+          const u = await supabase.from("reservas").update({ guardado: Number(r.guardado) - v }).eq("id", r.id); if (u.error) throw u.error;
+        } else {
+          const id = valeSel || vales[0]?.id; if (!id) throw new Error(t("av.semVale"));
+          await lancarBeneficio(id, "S", desc.trim(), v, data);
+        }
+        toast.success(t("av.salvo")); setDesc(""); setValor(""); setData(todayISO()); setOpen(false); refresh();
+      } catch (err) { toast.error((err as Error).message); } finally { setBusy(false); }
       return;
     }
     setBusy(true);
@@ -176,10 +204,9 @@ function NovoAvulso() {
   }
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-2xl bg-income p-4 text-left text-white shadow-md active:scale-[0.99]">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white/20"><ArrowDown className="size-6" strokeWidth={3} /></span>
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-2xl bg-brand p-4 text-left text-brand-foreground shadow-md active:scale-[0.99]">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-foreground/15"><Plus className="size-6" strokeWidth={3} /></span>
         <span className="flex-1"><span className="block text-base font-bold">{t("av.registrar")}</span><span className="block text-xs opacity-90">{t("av.registrarD")}</span></span>
-        <span className="text-2xl font-light">+</span>
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
@@ -189,17 +216,25 @@ function NovoAvulso() {
             <label className="block space-y-1 text-sm font-medium">{t("common.valor")}<MoneyInput required value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" /></label>
             <div className="space-y-1.5 text-sm font-medium">{t("av.comoPagou")}
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setForma("debito")} className={cn("rounded-xl border py-2 text-xs", forma === "debito" && "border-primary bg-accent font-semibold")}>{t("av.debito")}</button>
-                <button type="button" onClick={() => setForma(cartoes[0]?.id ?? "sem")} className={cn("rounded-xl border py-2 text-xs", forma !== "debito" && "border-violet-500 bg-violet-500/10 font-semibold")}>{t("av.credito")}</button>
+                {([["debito", "av.debito"], ["credito", "av.credito"], ["reserva", "av.reserva"], ["vale", "av.vale"]] as const).map(([k, l]) => (
+                  <button key={k} type="button" onClick={() => setMeio(k)} className={cn("rounded-xl border py-2 text-xs", meio === k && "border-primary bg-accent font-semibold")}>{t(l)}</button>
+                ))}
               </div>
-              {forma !== "debito" && (cartoes.length ? <div className="flex gap-2">
-                <select value={forma} onChange={(e) => setForma(e.target.value)} className="h-10 flex-1 rounded-md border bg-background px-3 text-sm font-normal">{cartoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
+              {meio === "credito" && (cartoes.length ? <div className="flex gap-2">
+                <select value={cartaoSel || cartoes[0]!.id} onChange={(e) => setCartaoSel(e.target.value)} className="h-10 flex-1 rounded-md border bg-background px-3 text-sm font-normal">{cartoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
                 <Input type="number" min={1} max={99} value={parc} onChange={(e) => setParc(e.target.value)} className="h-10 w-20" aria-label={t("ini.parcelas")} />
                 <span className="self-center text-xs font-normal text-muted-foreground">x</span>
               </div> : <Link to="/cartoes" onClick={() => setOpen(false)} className="block rounded-xl bg-violet-500/10 px-3 py-2 text-xs font-normal text-violet-700">{t("cart.nenhumCriar")}</Link>)}
+              {meio === "reserva" && (reservas.length
+                ? <select value={reservaSel || reservas[0]!.id} onChange={(e) => setReservaSel(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm font-normal">{reservas.map((r) => <option key={r.id} value={r.id}>{r.nome} · {formatBRL(Number(r.guardado))}</option>)}</select>
+                : <Link to="/reservas" onClick={() => setOpen(false)} className="block rounded-xl bg-muted px-3 py-2 text-xs font-normal">{t("av.semReserva")}</Link>)}
+              {meio === "vale" && (vales.length
+                ? <select value={valeSel || vales[0]!.id} onChange={(e) => setValeSel(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm font-normal">{vales.map((b) => <option key={b.id} value={b.id}>{b.nome}</option>)}</select>
+                : <Link to="/beneficios" onClick={() => setOpen(false)} className="block rounded-xl bg-amber-500/10 px-3 py-2 text-xs font-normal text-amber-700">{t("av.semVale")}</Link>)}
+              {meio !== "debito" && <p className="text-[11px] font-normal text-muted-foreground">{t(`av.info.${meio}` as Key)}</p>}
             </div>
             <label className="block space-y-1 text-sm font-medium">{t("av.data")}<Input type="date" required value={data} onChange={(e) => setData(e.target.value)} /></label>
-            <Button type="submit" disabled={busy || forma === "sem"} className="h-11 w-full rounded-xl">{busy ? t("common.salvando") : t("common.salvar")}</Button>
+            <Button type="submit" disabled={busy} className="h-11 w-full rounded-xl">{busy ? t("common.salvando") : t("common.salvar")}</Button>
           </form>
         </DialogContent>
       </Dialog>
@@ -257,9 +292,12 @@ function AjustarSaldo({ confs, hoje }: { confs: { tipo: "entrada" | "saida"; val
     setBusy(false); if (error) return void toast.error(error.message);
     toast.success(t("h.saldoAjustado")); setAberto(false); setV(""); refresh();
   }
-  if (!aberto) return <button type="button" onClick={() => setAberto(true)} className="mt-2 text-xs font-medium text-primary">{t("h.ajustarSaldo")}</button>;
   return (
-    <div className="mt-2 space-y-2 rounded-xl border p-3 text-sm">
+    <>
+    <button type="button" onClick={() => setAberto(true)} aria-label={t("h.ajustarSaldo")} title={t("h.ajustarSaldo")} className="flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium text-primary"><SlidersHorizontal className="size-3" />{t("h.ajustar")}</button>
+    <Dialog open={aberto} onOpenChange={setAberto}><DialogContent>
+    <DialogHeader><DialogTitle>{t("h.ajustarSaldo")}</DialogTitle></DialogHeader>
+    <div className="space-y-2 text-sm">
       <p className="font-medium">{t("h.ajustarPergunta")}</p>
       <div className="grid grid-cols-2 gap-2">
         {[false, true].map((x) => <button key={String(x)} type="button" onClick={() => setNeg(x)} className={cn("rounded-lg border py-1.5 text-xs", neg === x && "border-primary bg-accent font-medium")}>{t(x ? "ini.negativo" : "ini.positivo")}</button>)}
@@ -271,30 +309,21 @@ function AjustarSaldo({ confs, hoje }: { confs: { tipo: "entrada" | "saida"; val
       </div>
       <p className="text-[11px] text-muted-foreground">{t("h.ajustarInfo")}</p>
     </div>
+    </DialogContent></Dialog>
+    </>
   );
 }
 
-/**
- * Reminders inside the app: bills and card bills due today or tomorrow, and in the evening a nudge to log
- * one-off spending and confirm the daily budget. (Phone notifications need the app installed from the store.)
- */
-function Lembretes({ parcelas, comps, faturasAbertas, hoje }: { parcelas: Parcela[]; comps: Compromisso[]; faturasAbertas: ReturnType<typeof faturas>; hoje: string }) {
-  const { data: perfil } = usePerfil(); const g = perfil?.gastos_mensais;
-  const amanha = new Date(); amanha.setDate(amanha.getDate() + 1); const am = `${amanha.getFullYear()}-${String(amanha.getMonth() + 1).padStart(2, "0")}-${String(amanha.getDate()).padStart(2, "0")}`;
-  const nomes = new Map(comps.filter((c) => !c.encerrado).map((c) => [c.id, c.nome]));
-  const vencendo = [
-    ...parcelas.filter((p) => nomes.has(p.compromisso_id) && p.situacao !== "paga" && (p.vencimento === hoje || p.vencimento === am)).map((p) => ({ k: p.id, n: nomes.get(p.compromisso_id)!, d: p.vencimento, v: Number(p.valor) })),
-    ...faturasAbertas.filter((f) => f.vencimento === hoje || f.vencimento === am).map((f) => ({ k: f.cartao.id + f.vencimento, n: t("cart.faturaDe", { c: f.cartao.nome }), d: f.vencimento, v: f.total })),
-  ];
-  const noite = new Date().getHours() >= 18;
-  const diarioPendente = noite && totalMensal(g) > 0 && realDoDia(g, hoje) === undefined;
-  if (!vencendo.length && !noite) return null;
+
+/** Voucher balances (VR / VA), only when the person has one. They are not part of the account balance. */
+function Vales() {
+  const { data: perfil } = usePerfil(); const { data: cats = [] } = useCategorias(); const { data: gastos = [] } = useGastos();
+  const bs = beneficiosDe(cats, perfil?.gastos_mensais); const hoje = todayISO();
+  if (!bs.length) return null;
   return (
-    <section className="card-soft space-y-2 border border-warning/40 p-4 text-sm">
-      <h2 className="flex items-center gap-2 font-semibold"><Bell className="size-4 text-warning" />{t("lem.titulo")}</h2>
-      {vencendo.map((x) => <p key={x.k} className="flex justify-between gap-2"><span>{x.n} · {t(x.d === hoje ? "lem.venceHoje" : "lem.venceAmanha")}</span><span className="tabular-nums font-medium">{formatBRL(x.v)}</span></p>)}
-      {noite && <button type="button" onClick={() => window.dispatchEvent(new Event("cifra-avulso"))} className="block text-left text-primary">{t("lem.avulso")}</button>}
-      {diarioPendente && <p className="text-muted-foreground">{t("lem.diario")}</p>}
-    </section>
+    <div className="grid grid-cols-2 gap-3">
+      {bs.map((b) => <Link key={b.id} to="/beneficios" className="card-soft p-4"><p className="truncate text-xs text-muted-foreground">{b.nome}</p>
+        <p className="mt-1 text-lg font-bold tabular-nums">{formatBRL(saldoBeneficio(extrato(b, gastos, hoje)))}</p></Link>)}
+    </div>
   );
 }

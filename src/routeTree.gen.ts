@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AvulsosRouteImport } from './routes/avulsos'
+import { Route as BeneficiosRouteImport } from './routes/beneficios'
 import { Route as CalendarioRouteImport } from './routes/calendario'
 import { Route as CartoesRouteImport } from './routes/cartoes'
 import { Route as ContaRouteImport } from './routes/conta'
@@ -29,6 +30,11 @@ const IndexRoute = IndexRouteImport.update({
 const AvulsosRoute = AvulsosRouteImport.update({
   id: '/avulsos',
   path: '/avulsos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BeneficiosRoute = BeneficiosRouteImport.update({
+  id: '/beneficios',
+  path: '/beneficios',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CalendarioRoute = CalendarioRouteImport.update({
@@ -80,6 +86,7 @@ const CompromissosTopicoIdRoute = CompromissosTopicoIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/avulsos': typeof AvulsosRoute
+  '/beneficios': typeof BeneficiosRoute
   '/calendario': typeof CalendarioRoute
   '/cartoes': typeof CartoesRoute
   '/conta': typeof ContaRoute
@@ -93,6 +100,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/avulsos': typeof AvulsosRoute
+  '/beneficios': typeof BeneficiosRoute
   '/calendario': typeof CalendarioRoute
   '/cartoes': typeof CartoesRoute
   '/conta': typeof ContaRoute
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/avulsos': typeof AvulsosRoute
+  '/beneficios': typeof BeneficiosRoute
   '/calendario': typeof CalendarioRoute
   '/cartoes': typeof CartoesRoute
   '/conta': typeof ContaRoute
@@ -122,6 +131,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/avulsos'
+    | '/beneficios'
     | '/calendario'
     | '/cartoes'
     | '/conta'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/avulsos'
+    | '/beneficios'
     | '/calendario'
     | '/cartoes'
     | '/conta'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/avulsos'
+    | '/beneficios'
     | '/calendario'
     | '/cartoes'
     | '/conta'
@@ -162,6 +174,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AvulsosRoute: typeof AvulsosRoute
+  BeneficiosRoute: typeof BeneficiosRoute
   CalendarioRoute: typeof CalendarioRoute
   CartoesRoute: typeof CartoesRoute
   ContaRoute: typeof ContaRoute
@@ -187,6 +200,13 @@ declare module '@tanstack/react-router' {
       path: '/avulsos'
       fullPath: '/avulsos'
       preLoaderRoute: typeof AvulsosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/beneficios': {
+      id: '/beneficios'
+      path: '/beneficios'
+      fullPath: '/beneficios'
+      preLoaderRoute: typeof BeneficiosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/calendario': {
@@ -258,6 +278,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AvulsosRoute: AvulsosRoute,
+  BeneficiosRoute: BeneficiosRoute,
   CalendarioRoute: CalendarioRoute,
   CartoesRoute: CartoesRoute,
   ContaRoute: ContaRoute,

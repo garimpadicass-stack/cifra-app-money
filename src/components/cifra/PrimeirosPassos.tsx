@@ -2,11 +2,12 @@ import { useState } from "react";
 import { MoneyInput } from "@/components/cifra/MoneyInput";
 import { lerValor, paraValor } from "@/lib/valor";
 import { toast } from "sonner";
-import { CalendarCheck, CalendarClock, Car, DollarSign, HeartPulse, Landmark, Pill, ShoppingCart, TreePalm, UtensilsCrossed, Wallet } from "lucide-react";
+import { LifeBuoy, CalendarCheck, CalendarClock, Car, DollarSign, HeartPulse, Landmark, Pill, ShoppingCart, TreePalm, UtensilsCrossed, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import { registrar } from "@/lib/acoes";
+import { salvarBeneficio } from "@/lib/acoes";
 import { formatBRL, toISO, todayISO } from "@/lib/finance";
 import { ajusteParaSaldo, CATS_DIARIO, isoParaNum, totalMensal, valorDiario, type CatDiario } from "@/lib/diario";
 import { useCategorias, usePerfil, useRefresh } from "@/lib/queries";
@@ -26,9 +27,9 @@ export function proximoDia(dia: number, hoje = todayISO()) {
  * Starter questions shown once after the walkthrough (finished or skipped):
  * current balance, monthly income, monthly bills and money already invested. Every question can be skipped.
  */
-// Steps: 0 balance · 1 income · 2 bills · 3–8 one everyday category each · 9 daily budget summary · 10 invested.
+// Steps: 0 balance · 1 income · 2 bills · 3–8 one everyday category each · 9 daily budget summary · 10 emergency fund · 11 vouchers · 12 invested.
 const CAT_ICON: Record<CatDiario, typeof Wallet> = { mercado: ShoppingCart, lazer: TreePalm, medicamentos: Pill, saude: HeartPulse, delivery: UtensilsCrossed, transporte: Car };
-const PRIMEIRO_CAT = 3, RESUMO = PRIMEIRO_CAT + CATS_DIARIO.length, ULTIMO = RESUMO + 1;
+const PRIMEIRO_CAT = 3, RESUMO = PRIMEIRO_CAT + CATS_DIARIO.length, RESERVA = RESUMO + 1, VALE = RESUMO + 2, ULTIMO = RESUMO + 3;
 
 export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => void; soDiario?: boolean }) {
   const { data: perfil } = usePerfil(); const { data: cats = [] } = useCategorias(); const refresh = useRefresh();
@@ -38,6 +39,8 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
   const [comp, setComp] = useState({ desc: "", valor: "", dia: "10", vezes: "" });
   const [comps, setComps] = useState<string[]>([]);
   const [inv, setInv] = useState("");
+  const [res, setRes] = useState({ tenho: "", mes: "" });
+  const [vale, setVale] = useState({ tipo: "VR", bandeira: "", valor: "", dia: "27" });
   const g0 = perfil?.gastos_mensais ?? {};
   const [cat, setCat] = useState<Record<string, string>>(() => Object.fromEntries(CATS_DIARIO.map((k) => [k, g0[k] ? paraValor(Number(g0[k])) : ""])));
   const hoje = todayISO();
@@ -84,6 +87,20 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
       const { error } = await supabase.from("perfis").update({ gastos_mensais: novo }).eq("user_id", perfil.user_id); if (error) throw error;
     });
   }
+  async function salvarReserva() {
+    const g = res.tenho.trim() ? num(res.tenho) : 0, m = res.mes.trim() ? num(res.mes) : null;
+    if (!(g >= 0) || (m !== null && !(m >= 0))) return void toast.error(t("common.valorInvalido"));
+    // Goal starts at 6 months of the daily budget; it can be refined on the Reserves screen with the fixed bills.
+    await rodar(async () => {
+      const { error } = await supabase.from("reservas").insert({ nome: t("h.emerg"), meta: Math.round(totalMensal(gastos) * 6 * 100) / 100, guardado: g, sugestao_mensal: m });
+      if (error) throw error;
+    });
+  }
+  async function salvarVale() {
+    const v = vale.valor.trim() ? num(vale.valor) : 0, d = parseInt(vale.dia);
+    if (!perfil || !(v >= 0) || !(d >= 1 && d <= 31)) return void toast.error(t("comp.confira"));
+    await rodar(() => salvarBeneficio(perfil, { nome: vale.bandeira.trim() ? `${vale.tipo} · ${vale.bandeira.trim()}` : vale.tipo, valor: v, dia: d }));
+  }
   async function salvarInv() {
     const v = inv.trim() ? num(inv) : 0; if (!(v >= 0) || !perfil) return void toast.error(t("common.valorInvalido"));
     await rodar(async () => { const { error } = await supabase.from("perfis").update({ investimentos: v }).eq("user_id", perfil.user_id); if (error) throw error; });
@@ -92,6 +109,8 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
   const ck = passo >= PRIMEIRO_CAT && passo < RESUMO ? CATS_DIARIO[passo - PRIMEIRO_CAT]! : null;
   const P = ck ? { icon: CAT_ICON[ck], t: t(`ini.cat.${ck}` as Key), d: t("ini.catD") }
     : passo === RESUMO ? { icon: CalendarCheck, t: t("ini.pDiario"), d: t("ini.dDiario") }
+    : passo === RESERVA ? { icon: LifeBuoy, t: t("ini.pReserva"), d: t("ini.dReserva") }
+    : passo === VALE ? { icon: UtensilsCrossed, t: t("ini.pVale"), d: t("ini.dVale") }
     : [{ icon: Wallet, t: t("ini.p0"), d: t("ini.d0") }, { icon: Landmark, t: t("ini.p1"), d: t("ini.d1") },
        { icon: CalendarClock, t: t("ini.p2"), d: t("ini.d2") }][passo] ?? { icon: DollarSign, t: t("ini.p3"), d: t("ini.d3") };
   const total = totalMensal(gastos); const porDia = valorDiario(gastos, hoje);
@@ -137,6 +156,18 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
             <p className="flex justify-between border-t pt-1 font-semibold"><span>{t("ini.porMes")}</span><span className="tabular-nums">{formatBRL(total)}</span></p>
             <p className="flex items-baseline justify-between pt-2 text-base font-bold text-primary"><span>{t("ini.porDia")}</span><span className="text-2xl tabular-nums">{formatBRL(porDia)}</span></p>
           </div>}
+          {passo === RESERVA && <div className="grid grid-cols-2 gap-2">
+            <div><p className={lbl}>{t("res.jaTenho")}</p><MoneyInput autoFocus value={res.tenho} onChange={(e) => setRes({ ...res, tenho: e.target.value })} /></div>
+            <div><p className={lbl}>{t("ini.porMesSeparar")}</p><MoneyInput value={res.mes} onChange={(e) => setRes({ ...res, mes: e.target.value })} /></div>
+          </div>}
+          {passo === VALE && <>
+            <div className="grid grid-cols-2 gap-2">{(["VR", "VA"] as const).map((x) => <button key={x} type="button" onClick={() => setVale({ ...vale, tipo: x })} className={cn("rounded-xl border py-2 text-sm", vale.tipo === x && "border-primary bg-accent font-medium")}>{t(x === "VR" ? "vr.vr" : "vr.va")}</button>)}</div>
+            <div><p className={lbl}>{t("vr.bandeira")}</p><Input value={vale.bandeira} placeholder={t("vr.bandeiraEx")} onChange={(e) => setVale({ ...vale, bandeira: e.target.value })} /></div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><p className={lbl}>{t("vr.valorMes")}</p><MoneyInput value={vale.valor} onChange={(e) => setVale({ ...vale, valor: e.target.value })} /></div>
+              <div><p className={lbl}>{t("vr.dia")}</p><Input type="number" min={1} max={31} value={vale.dia} onChange={(e) => setVale({ ...vale, dia: e.target.value })} /></div>
+            </div>
+          </>}
           {passo === ULTIMO && <MoneyInput autoFocus  placeholder="0,00" value={inv} onChange={(e) => setInv(e.target.value)} aria-label={t("common.valor")} />}
         </div>
 
@@ -146,6 +177,8 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
           {ck && <Button className="ml-auto rounded-xl" disabled={busy} onClick={prox}>{t("tour.proximo")}</Button>}
           {passo === RESUMO && <Button className="ml-auto rounded-xl" disabled={busy || total <= 0} onClick={salvarDiario}>{t("ini.usarDiario")}</Button>}
           {passo < 2 && <Button className="ml-auto rounded-xl" disabled={busy} onClick={[salvarSaldo, salvarEntrada][passo]}>{t("common.salvar")}</Button>}
+          {passo === RESERVA && <Button className="ml-auto rounded-xl" disabled={busy} onClick={salvarReserva}>{t("common.salvar")}</Button>}
+          {passo === VALE && <Button className="ml-auto rounded-xl" disabled={busy} onClick={salvarVale}>{t("common.salvar")}</Button>}
           {passo === ULTIMO && <Button className="ml-auto rounded-xl" disabled={busy} onClick={salvarInv}>{t("ini.concluir")}</Button>}
         </div>
       </div>

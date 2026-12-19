@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { CalendarCheck, CalendarDays, CircleDollarSign, CreditCard, HelpCircle, Home, ListChecks, Menu, MousePointerClick, PiggyBank, LogOut, Moon, Sparkles, UserRound, Languages } from "lucide-react";
+import { UtensilsCrossed, CalendarCheck, CalendarDays, CircleDollarSign, CreditCard, HelpCircle, Home, ListChecks, Menu, MousePointerClick, PiggyBank, LogOut, Moon, Sparkles, UserRound, Languages } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { LangProvider, t, useLang, type Key } from "@/lib/i18n";
@@ -199,6 +199,7 @@ function TopMenu() {
             <Link to="/perfil" onClick={() => setOpen(false)} className={row}><UserRound className="size-5" />{t("menu.perfil")}</Link>
             <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new Event("cifra-tour")); }} className={row}><HelpCircle className="size-5" />{t("tour.rever")}</button>
             <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new Event("cifra-diario")); }} className={row}><CalendarCheck className="size-5" />{t("d.ajustar")}</button>
+            <Link to="/beneficios" onClick={() => setOpen(false)} className={row}><UtensilsCrossed className="size-5" />{t("vr.menu")}</Link>
             <p className="flex items-center gap-3 px-3 pt-3 text-sm text-muted-foreground"><Languages className="size-4" />{t("menu.idioma")}</p>
             <div className="grid grid-cols-3 gap-2 px-3 pb-2">
               {(["pt", "en", "es"] as const).map((l) => (

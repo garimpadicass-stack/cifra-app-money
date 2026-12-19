@@ -46,6 +46,8 @@ function Calendario() {
   const { data: avulsos = [] } = useAvulsos(); const { data: gastos = [] } = useGastos(); const { data: confs = [] } = useConfirmacoes();
   const { data: cats = [] } = useCategorias(); const { data: perfil } = usePerfil();
   const desde = comecoApp(perfil?.gastos_mensais); const cartoes = cartoesDe(cats, perfil?.gastos_mensais);
+  const benIds = new Set(cats.filter((c) => c.chave === "beneficio").map((c) => c.id));
+  const gastosConta = gastos.filter((g) => !g.categoria_id || !benIds.has(g.categoria_id));
   const [modo, setModo] = useState<Modo>("todos"); const [vis, setVis] = useState(0); const [sel, setSel] = useState<{ d: string; tipo: Tipo } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [ano, setAno] = useState<number | null>(null); const pendente = useRef<number | null>(null);
@@ -93,7 +95,7 @@ function Calendario() {
   let totE = 0, totS = 0, totI = 0;
   for (let i = 1; i <= mv.dias; i++) { const x = dia(iso(mv.a, mv.m, i)); totE += x.ent; totS += x.av + x.comp + x.cart; totI += x.inv; }
   const mesStr = `${mv.a}-${String(mv.m + 1).padStart(2, "0")}`;
-  totS += gastos.filter((g) => g.data.startsWith(mesStr) && (!desde || g.data >= desde)).reduce((s, g) => s + Number(g.valor), 0);
+  totS += gastosConta.filter((g) => g.data.startsWith(mesStr) && (!desde || g.data >= desde)).reduce((s, g) => s + Number(g.valor), 0);
   const perf = totE - totS;
   // In the current month, what matters is where the balance will land: today's real balance, plus income still to come,
   // minus everything still to pay this month (overdue bills included) and the daily budget for the days left.
@@ -135,7 +137,7 @@ function Calendario() {
           <button type="button" onClick={() => (ano !== null ? setAno(ano + 1) : irPara(vis + 1))} disabled={ano === null && vis >= meses.length - 1} aria-label={t("cal.mesProx")} className="grid size-7 place-items-center rounded-full opacity-80 hover:bg-brand-foreground/10 disabled:opacity-20"><ChevronRight className="size-4" /></button>
         </div>
       </header>
-      {ano !== null && <VisaoAno ano={ano} hoje={hoje} dados={{ desde, ajustes: perfil?.gastos_mensais, cartoes, parcelas, comps, entradas, avulsos, confs, invCatId: invCat }} gastos={gastos}
+      {ano !== null && <VisaoAno ano={ano} hoje={hoje} dados={{ desde, ajustes: perfil?.gastos_mensais, cartoes, parcelas, comps, entradas, avulsos, confs, invCatId: invCat }} gastos={gastosConta}
         onMes={(m) => { const i = meses.findIndex((M) => M.a === ano && M.m === m); setAno(null); if (i >= 0) pendente.current = i; }} />}
       <div ref={ref} className={cn("min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain scroll-pl-6 text-[9px] [scrollbar-width:none]", ano !== null && "hidden")}>
         <div className="flex w-max min-w-full">

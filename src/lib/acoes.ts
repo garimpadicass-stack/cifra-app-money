@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 import { CHAVE_INVEST, datasRepeticao, type ItemAgenda } from "./agenda";
-import type { Categoria, Perfil } from "./finance";
+import { todayISO, type Categoria, type Perfil } from "./finance";
+import { isoParaNum } from "./diario";
 
 const ok = <T extends { error: { message: string } | null }>(r: T) => { if (r.error) throw new Error(r.error.message); return r; };
 
@@ -157,3 +158,18 @@ export async function excluirCartao(id: string) {
   ok(await supabase.from("avulsos").delete().eq("categoria_id", id));
   ok(await supabase.from("categorias").delete().eq("id", id));
 }
+
+/** Creates or updates a voucher; its monthly credit is kept in the profile. */
+export async function salvarBeneficio(perfil: Perfil, b: { id?: string; nome: string; valor: number; dia: number }) {
+  let id = b.id;
+  if (id) { const r = await supabase.from("categorias").update({ nome: b.nome }).eq("id", id); if (r.error) throw r.error; }
+  else { const r = await supabase.from("categorias").insert({ chave: "beneficio", nome: b.nome }).select("id").single(); if (r.error) throw r.error; id = (r.data as { id: string }).id; }
+  const g = perfil.gastos_mensais ?? {};
+  const novo = { ...g, [`bv:${id}`]: b.valor, [`bd:${id}`]: b.dia, [`bi:${id}`]: Number(g[`bi:${id}`] ?? isoParaNum(todayISO())) };
+  const r = await supabase.from("perfis").update({ gastos_mensais: novo }).eq("user_id", perfil.user_id); if (r.error) throw r.error;
+}
+/** A spend ("S") or extra credit ("E") on a voucher. */
+export async function lancarBeneficio(id: string, tipo: "E" | "S", descricao: string, valor: number, data: string) {
+  const r = await supabase.from("gastos_diarios").insert({ categoria_id: id, valor, data, descricao: `${tipo}|${descricao}` }); if (r.error) throw r.error;
+}
+
