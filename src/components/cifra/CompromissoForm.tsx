@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { MoneyInput } from "@/components/cifra/MoneyInput";
+import { lerValor, paraValor } from "@/lib/valor";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { formatDate, gerarVencimentos, todayISO, type Compromisso, type Parcela } from "@/lib/finance";
@@ -17,7 +19,7 @@ export function CompromissoForm({ open, onOpenChange, compromisso, parcelas = []
   const c = compromisso; const { data: topicos = [] } = useTopicos();
   const [topico, setTopico] = useState<string>(c ? (c.topico_id ?? "") : (topicoId ?? ""));
   const [f, setF] = useState({
-    nome: c?.nome ?? "", destinatario: c?.destinatario ?? "", valor_parcela: c ? String(c.valor_parcela) : "",
+    nome: c?.nome ?? "", destinatario: c?.destinatario ?? "", valor_parcela: c ? paraValor(Number(c.valor_parcela)) : "",
     total_parcelas: c ? String(c.total_parcelas) : "", dia_vencimento: c ? String(c.dia_vencimento) : "10",
     data_inicio: c?.data_inicio ?? todayISO(), observacoes: c?.observacoes ?? ""
   });
@@ -42,7 +44,7 @@ export function CompromissoForm({ open, onOpenChange, compromisso, parcelas = []
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const valor = Number(f.valor_parcela.replace(",", ".")), total = parseInt(f.total_parcelas), dia = parseInt(f.dia_vencimento);
+    const valor = lerValor(f.valor_parcela), total = parseInt(f.total_parcelas), dia = parseInt(f.dia_vencimento);
     if (!(valor > 0) || !(total > 0) || !(dia >= 1 && dia <= 31)) return void toast.error(t("comp.confira"));
     setSaving(true);
     try {
@@ -102,7 +104,7 @@ export function CompromissoForm({ open, onOpenChange, compromisso, parcelas = []
           <F l={t("common.nome")} id="nome"><Input id="nome" required value={f.nome} onChange={set("nome")} placeholder={t("comp.nomeEx")} /></F>
           <F l={t("comp.dest")} id="dest"><Input id="dest" value={f.destinatario} onChange={set("destinatario")} placeholder={t("comp.destEx")} /></F>
           <div className="grid grid-cols-2 gap-3">
-            <F l={t("comp.valorParcela")} id="valor"><Input id="valor" inputMode="decimal" required value={f.valor_parcela} onChange={set("valor_parcela")} placeholder="0,00" /></F>
+            <F l={t("comp.valorParcela")} id="valor"><MoneyInput id="valor" required value={f.valor_parcela} onChange={set("valor_parcela")} placeholder="0,00" /></F>
             <F l={t("comp.nParcelas")} id="tot"><Input id="tot" type="number" min={1} required value={f.total_parcelas} onChange={set("total_parcelas")} /></F>
             <F l={t("comp.inicio")} id="ini"><Input id="ini" type="date" required value={f.data_inicio} onChange={set("data_inicio")} /></F>
             <F l={t("comp.diaVenc")} id="dia"><Input id="dia" type="number" min={1} max={31} required value={f.dia_vencimento} onChange={set("dia_vencimento")} /></F>

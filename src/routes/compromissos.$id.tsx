@@ -1,4 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { MoneyInput } from "@/components/cifra/MoneyInput";
+import { lerValor, paraValor } from "@/lib/valor";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, CalendarClock, Check, FileText, Paperclip, Pencil, Undo2, Archive } from "lucide-react";
@@ -35,7 +37,7 @@ function Detalhe() {
   async function confirmarPagamento() {
     if (!pagar) return;
     // The real amount paid can differ from the planned installment (interest, discount); the balance uses the real one.
-    const real = Number(valorPag.replace(/\./g, "").replace(",", "."));
+    const real = lerValor(valorPag);
     if (!(real > 0)) return void toast.error("Informe o valor pago.");
     const { error } = await supabase.from("parcelas").update({ situacao: "paga", data_pagamento: dataPag }).eq("id", pagar.id);
     if (!error) { await supabase.from("confirmacoes").delete().eq("origem_id", pagar.id); await supabase.from("confirmacoes").insert({ tipo: "saida", origem_id: pagar.id, data: dataPag, valor: real }); }
@@ -117,7 +119,7 @@ function Detalhe() {
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {s !== "paga"
-                    ? <Button size="sm" className="rounded-full" onClick={() => { setDataPag(todayISO()); setValorPag(String(p.valor).replace(".", ",")); setPagar(p); }}><Check />Marcar como paga</Button>
+                    ? <Button size="sm" className="rounded-full" onClick={() => { setDataPag(todayISO()); setValorPag(paraValor(Number(p.valor))); setPagar(p); }}><Check />Marcar como paga</Button>
                     : <Button size="sm" variant="ghost" className="rounded-full" onClick={() => desfazer(p)}><Undo2 />Desfazer</Button>}
                   <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 text-sm font-medium">
                     <Paperclip className="size-4" />Comprovante
@@ -138,7 +140,7 @@ function Detalhe() {
         <DialogContent>
           <DialogHeader><DialogTitle>Pagar parcela {pagar?.numero}</DialogTitle></DialogHeader>
           <label className="space-y-1.5 text-sm font-medium">Data em que você pagou<Input type="date" value={dataPag} onChange={(e) => setDataPag(e.target.value)} /></label>
-          <label className="space-y-1.5 text-sm font-medium">Valor pago de verdade (R$)<Input inputMode="decimal" value={valorPag} onChange={(e) => setValorPag(e.target.value)} />
+          <label className="space-y-1.5 text-sm font-medium">Valor pago de verdade (R$)<MoneyInput value={valorPag} onChange={(e) => setValorPag(e.target.value)} />
             <span className="block text-xs font-normal text-muted-foreground">Previsto: {formatBRL(Number(pagar?.valor ?? 0))}. Se pagou com juros ou desconto, coloque o valor real: é ele que sai do seu saldo.</span></label>
           <Button className="h-11 rounded-xl" onClick={confirmarPagamento}>Confirmar pagamento</Button>
         </DialogContent>

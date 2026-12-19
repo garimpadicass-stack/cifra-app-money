@@ -1,4 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { MoneyInput } from "@/components/cifra/MoneyInput";
+import { lerValor } from "@/lib/valor";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PiggyBank, Plus } from "lucide-react";
@@ -22,7 +24,7 @@ function Reservas() {
   const [nome, setNome] = useState(""); const [meta, setMeta] = useState(""); const [aberto, setAberto] = useState(false);
   const [mov, setMov] = useState<Record<string, string>>({});
   const d = new Date(); const renda = rendaMedia(entradas, d.getFullYear(), d.getMonth());
-  const num = (s: string) => Number(s.replace(",", "."));
+  const num = (s: string) => lerValor(s);
   async function criar(e: React.FormEvent) {
     e.preventDefault(); if (!(num(meta) >= 0)) return void toast.error(t("common.valorInvalido"));
     const { error } = await supabase.from("reservas").insert({ nome, meta: num(meta) });
@@ -44,7 +46,7 @@ function Reservas() {
             <form onSubmit={criar} className="space-y-3">
               <div className="flex items-center gap-2 font-semibold"><PiggyBank className="size-5 text-primary" />{t("res.criar")}</div>
               <Input autoFocus required value={nome} onChange={(e) => setNome(e.target.value)} placeholder={t("res.nomeEx")} aria-label={t("common.nome")} />
-              <Input inputMode="decimal" required value={meta} onChange={(e) => setMeta(e.target.value)} placeholder={t("res.meta")} aria-label={t("res.meta")} />
+              <MoneyInput required value={meta} onChange={(e) => setMeta(e.target.value)} placeholder={t("res.meta")} aria-label={t("res.meta")} />
               <div className="flex gap-2">
                 <Button type="button" variant="outline" className="h-11 flex-1 rounded-xl" onClick={() => { setAberto(false); setNome(""); setMeta(""); }}>{t("x.fechar")}</Button>
                 <Button type="submit" className="h-11 flex-1 rounded-xl">{t("res.criar")}</Button>
@@ -62,7 +64,7 @@ function Reservas() {
               <Progress value={r.meta > 0 ? Math.min(100, (r.guardado / r.meta) * 100) : 0} className="h-2" />
               <p className="text-sm text-muted-foreground">{Number(r.guardado) >= Number(r.meta) ? t("res.atingida") : t("res.sugestaoDesc", { v: formatBRL(r.sugestao_mensal ?? sug) })}</p>
               <div className="flex gap-2">
-                <Input inputMode="decimal" value={mov[r.id] ?? ""} onChange={(e) => setMov({ ...mov, [r.id]: e.target.value })} placeholder="0,00" aria-label={t("common.valor")} />
+                <MoneyInput value={mov[r.id] ?? ""} onChange={(e) => setMov({ ...mov, [r.id]: e.target.value })} placeholder="0,00" aria-label={t("common.valor")} />
                 <Button disabled={!(v > 0)} onClick={() => { upd(r.id, { guardado: Number(r.guardado) + v }); setMov({ ...mov, [r.id]: "" }); }}>+ {t("res.guardar")}</Button>
                 <Button variant="outline" disabled={!(v > 0)} onClick={() => { upd(r.id, { guardado: Number(r.guardado) - v }); setMov({ ...mov, [r.id]: "" }); }}>− {t("res.retirar")}</Button>
               </div>

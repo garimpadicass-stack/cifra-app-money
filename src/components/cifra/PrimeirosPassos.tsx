@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { MoneyInput } from "@/components/cifra/MoneyInput";
+import { lerValor, paraValor } from "@/lib/valor";
 import { toast } from "sonner";
 import { CalendarCheck, CalendarClock, Car, DollarSign, HeartPulse, Landmark, Pill, ShoppingCart, TreePalm, UtensilsCrossed, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +13,7 @@ import { useCategorias, usePerfil, useRefresh } from "@/lib/queries";
 import { t, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-const num = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
+const num = (s: string) => lerValor(s);
 
 /** Next date (today or later) that falls on day `dia`, clamped to the month's last day. */
 export function proximoDia(dia: number, hoje = todayISO()) {
@@ -37,7 +39,7 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
   const [comps, setComps] = useState<string[]>([]);
   const [inv, setInv] = useState("");
   const g0 = perfil?.gastos_mensais ?? {};
-  const [cat, setCat] = useState<Record<string, string>>(() => Object.fromEntries(CATS_DIARIO.map((k) => [k, g0[k] ? String(g0[k]).replace(".", ",") : ""])));
+  const [cat, setCat] = useState<Record<string, string>>(() => Object.fromEntries(CATS_DIARIO.map((k) => [k, g0[k] ? paraValor(Number(g0[k])) : ""])));
   const hoje = todayISO();
 
   const fim = soDiario ? RESUMO : ULTIMO;
@@ -83,7 +85,7 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
     });
   }
   async function salvarInv() {
-    const v = num(inv); if (!(v >= 0) || !perfil) return void toast.error(t("common.valorInvalido"));
+    const v = inv.trim() ? num(inv) : 0; if (!(v >= 0) || !perfil) return void toast.error(t("common.valorInvalido"));
     await rodar(async () => { const { error } = await supabase.from("perfis").update({ investimentos: v }).eq("user_id", perfil.user_id); if (error) throw error; });
   }
 
@@ -110,12 +112,12 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
             <div className="grid grid-cols-2 gap-2">
               {[false, true].map((n) => <button key={String(n)} type="button" onClick={() => setNegativo(n)} className={cn("rounded-xl border py-2 text-sm", negativo === n && "border-primary bg-accent font-medium")}>{t(n ? "ini.negativo" : "ini.positivo")}</button>)}
             </div>
-            <Input autoFocus inputMode="decimal" placeholder="0,00" value={saldo} onChange={(e) => setSaldo(e.target.value)} aria-label={t("common.valor")} />
+            <MoneyInput autoFocus  placeholder="0,00" value={saldo} onChange={(e) => setSaldo(e.target.value)} aria-label={t("common.valor")} />
           </>}
           {passo === 1 && <>
             <div><p className={lbl}>{t("common.descricao")}</p><Input value={ent.desc} onChange={(e) => setEnt({ ...ent, desc: e.target.value })} /></div>
             <div className="grid grid-cols-2 gap-2">
-              <div><p className={lbl}>{t("common.valor")}</p><Input inputMode="decimal" placeholder="0,00" value={ent.valor} onChange={(e) => setEnt({ ...ent, valor: e.target.value })} /></div>
+              <div><p className={lbl}>{t("common.valor")}</p><MoneyInput placeholder="0,00" value={ent.valor} onChange={(e) => setEnt({ ...ent, valor: e.target.value })} /></div>
               <div><p className={lbl}>{t("ini.diaReceb")}</p><Input type="number" min={1} max={31} value={ent.dia} onChange={(e) => setEnt({ ...ent, dia: e.target.value })} /></div>
             </div>
           </>}
@@ -123,19 +125,19 @@ export function PrimeirosPassos({ onDone, soDiario = false }: { onDone: () => vo
             {comps.length > 0 && <p className="rounded-xl bg-income/10 px-3 py-2 text-xs text-income">✓ {comps.join(", ")}</p>}
             <div><p className={lbl}>{t("common.nome")}</p><Input value={comp.desc} placeholder={t("comp.nomeEx")} onChange={(e) => setComp({ ...comp, desc: e.target.value })} /></div>
             <div className="grid grid-cols-3 gap-2">
-              <div><p className={lbl}>{t("ini.valorCurto")}</p><Input inputMode="decimal" placeholder="0,00" value={comp.valor} onChange={(e) => setComp({ ...comp, valor: e.target.value })} /></div>
+              <div><p className={lbl}>{t("ini.valorCurto")}</p><MoneyInput placeholder="0,00" value={comp.valor} onChange={(e) => setComp({ ...comp, valor: e.target.value })} /></div>
               <div><p className={lbl}>{t("ini.dia")}</p><Input type="number" min={1} max={31} value={comp.dia} onChange={(e) => setComp({ ...comp, dia: e.target.value })} /></div>
               <div><p className={lbl}>{t("ini.parcelasFaltam")}</p><Input type="number" min={1} max={999} placeholder="∞" value={comp.vezes} onChange={(e) => setComp({ ...comp, vezes: e.target.value })} /></div>
             </div>
             <p className="text-[11px] text-muted-foreground">{t("ini.semFimDica")}</p>
           </>}
-          {ck && <Input key={ck} autoFocus inputMode="decimal" placeholder="0,00" value={cat[ck]} onChange={(e) => setCat({ ...cat, [ck]: e.target.value })} aria-label={t("common.valor")} />}
+          {ck && <MoneyInput key={ck} autoFocus placeholder="0,00" value={cat[ck]} onChange={(e) => setCat({ ...cat, [ck]: e.target.value })} aria-label={t("common.valor")} />}
           {passo === RESUMO && <div className="space-y-1 rounded-2xl bg-muted p-4 text-sm">
             {CATS_DIARIO.filter((k) => gastos[k]! > 0).map((k) => <p key={k} className="flex justify-between"><span>{t(`ini.catN.${k}` as Key)}</span><span className="tabular-nums">{formatBRL(gastos[k]!)}</span></p>)}
             <p className="flex justify-between border-t pt-1 font-semibold"><span>{t("ini.porMes")}</span><span className="tabular-nums">{formatBRL(total)}</span></p>
             <p className="flex items-baseline justify-between pt-2 text-base font-bold text-primary"><span>{t("ini.porDia")}</span><span className="text-2xl tabular-nums">{formatBRL(porDia)}</span></p>
           </div>}
-          {passo === ULTIMO && <Input autoFocus inputMode="decimal" placeholder="0,00" value={inv} onChange={(e) => setInv(e.target.value)} aria-label={t("common.valor")} />}
+          {passo === ULTIMO && <MoneyInput autoFocus  placeholder="0,00" value={inv} onChange={(e) => setInv(e.target.value)} aria-label={t("common.valor")} />}
         </div>
 
         <div className="mt-5 flex items-center gap-2">

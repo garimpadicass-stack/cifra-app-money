@@ -1,4 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { MoneyInput } from "@/components/cifra/MoneyInput";
+import { lerValor, paraValor } from "@/lib/valor";
 import { toast } from "sonner";
 import { Check } from "lucide-react";
 import { PageHeader } from "@/components/cifra/AppShell";
@@ -123,7 +125,7 @@ function Diario() {
     const { error } = await supabase.from("perfis").update({ gastos_mensais: novo }).eq("user_id", perfil.user_id);
     setBusy(false); if (error) return void toast.error(error.message); setV(""); refresh();
   }
-  function gastei() { const n = Number(v.replace(/\./g, "").replace(",", ".")); if (!(n >= 0) || v.trim() === "") return void toast.error(t("common.valorInvalido")); void salvar(n); }
+  function gastei() { const n = lerValor(v); if (!(n >= 0) || v.trim() === "") return void toast.error(t("common.valorInvalido")); void salvar(n); }
   const dif = real !== undefined ? orc - real : 0;
   return (
     <section className="card-soft p-4">
@@ -131,7 +133,7 @@ function Diario() {
       {real === undefined ? <>
         <p className="mt-1 text-xs text-muted-foreground">{t("d.desc")}</p>
         <div className="mt-3 flex gap-2">
-          <Input inputMode="decimal" placeholder={String(orc).replace(".", ",")} value={v} onChange={(e) => setV(e.target.value)} className="h-9" aria-label={t("common.valor")} />
+          <MoneyInput placeholder={paraValor(orc)} value={v} onChange={(e) => setV(e.target.value)} className="h-9" aria-label={t("common.valor")} />
           <Button size="sm" className="h-9" disabled={busy} onClick={gastei}>{t("d.gastei")}</Button>
           <Button size="sm" variant="outline" className="h-9" disabled={busy} onClick={() => salvar(0)}>{t("d.nada")}</Button>
         </div>
@@ -150,7 +152,7 @@ function NovoAvulso() {
   const refresh = useRefresh(); const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false);
   const [desc, setDesc] = useState(""); const [valor, setValor] = useState(""); const [data, setData] = useState(todayISO());
   async function salvar(e: React.FormEvent) {
-    e.preventDefault(); const v = Number(valor.replace(/\./g, "").replace(",", "."));
+    e.preventDefault(); const v = lerValor(valor);
     if (!(v > 0) || !desc.trim()) return void toast.error(t("common.valorInvalido"));
     setBusy(true);
     const { data: a, error } = await supabase.from("avulsos").insert({ descricao: desc.trim(), valor: v, data, categoria_id: null }).select("id").single();
@@ -171,7 +173,7 @@ function NovoAvulso() {
           <DialogHeader><DialogTitle>{t("av.registrar")}</DialogTitle></DialogHeader>
           <form onSubmit={salvar} className="space-y-3">
             <label className="block space-y-1 text-sm font-medium">{t("common.descricao")}<Input autoFocus required value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={t("av.ex")} /></label>
-            <label className="block space-y-1 text-sm font-medium">{t("common.valor")}<Input inputMode="decimal" required value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" /></label>
+            <label className="block space-y-1 text-sm font-medium">{t("common.valor")}<MoneyInput required value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" /></label>
             <label className="block space-y-1 text-sm font-medium">{t("av.data")}<Input type="date" required value={data} onChange={(e) => setData(e.target.value)} /></label>
             <Button type="submit" disabled={busy} className="h-11 w-full rounded-xl">{busy ? t("common.salvando") : t("common.salvar")}</Button>
           </form>
@@ -218,7 +220,7 @@ function AjustarSaldo({ confs, hoje }: { confs: { tipo: "entrada" | "saida"; val
   const { data: perfil } = usePerfil(); const refresh = useRefresh();
   const [aberto, setAberto] = useState(false); const [v, setV] = useState(""); const [neg, setNeg] = useState(false); const [busy, setBusy] = useState(false);
   async function salvar() {
-    const n = Number(v.replace(/\./g, "").replace(",", ".")); if (!perfil || !(n >= 0) || v.trim() === "") return void toast.error(t("common.valorInvalido"));
+    const n = lerValor(v); if (!perfil || !(n >= 0) || v.trim() === "") return void toast.error(t("common.valorInvalido"));
     const g = perfil.gastos_mensais ?? {};
     setBusy(true);
     const { error } = await supabase.from("perfis").update({ gastos_mensais: { ...g, _ajuste: ajusteParaSaldo(neg ? -n : n, confs, g, hoje) } }).eq("user_id", perfil.user_id);
@@ -233,7 +235,7 @@ function AjustarSaldo({ confs, hoje }: { confs: { tipo: "entrada" | "saida"; val
         {[false, true].map((x) => <button key={String(x)} type="button" onClick={() => setNeg(x)} className={cn("rounded-lg border py-1.5 text-xs", neg === x && "border-primary bg-accent font-medium")}>{t(x ? "ini.negativo" : "ini.positivo")}</button>)}
       </div>
       <div className="flex gap-2">
-        <Input autoFocus inputMode="decimal" placeholder="0,00" value={v} onChange={(e) => setV(e.target.value)} className="h-9" aria-label={t("common.valor")} />
+        <MoneyInput autoFocus  placeholder="0,00" value={v} onChange={(e) => setV(e.target.value)} className="h-9" aria-label={t("common.valor")} />
         <Button size="sm" className="h-9" disabled={busy} onClick={salvar}>{t("common.salvar")}</Button>
         <Button size="sm" variant="ghost" className="h-9" onClick={() => setAberto(false)}>{t("common.cancelar")}</Button>
       </div>
