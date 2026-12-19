@@ -59,25 +59,67 @@ export async function registrar(n: NovoMov, cats: Categoria[]) {
   ok(await supabase.from("parcelas").insert(datas.map((v, i) => ({ compromisso_id: id, numero: i + 1, vencimento: v, valor: n.valor, situacao: "pendente" }))));
 }
 
+export type ModoExcluir = "este" | "proximos" | "todos";
+
 /**
- * Deletes a movement registered by mistake. One-off / investment / income: that record only
- * (a "no end" income is a single record, so the whole series goes). Bill: the whole commitment with all its installments.
+ * Deletes a movement registered by mistake (or that will not happen, e.g. a salary not received on vacation).
+ * - "este": only this one (a month skipped for a repeating income, one installment of a bill);
+ * - "proximos": this one and every later one of the same series;
+ * - "todos": the whole series (the whole bill, the whole repeating income).
+ * A series registered "for N months" is N records with the same name, amount and kind.
  */
-export async function excluir(it: ItemAgenda, perfil?: Perfil | null) {
+export async function excluir(it: ItemAgenda, modo: ModoExcluir, perfil?: Perfil | null) {
   if (it.tipo === "comp" && it.compromissoId) {
-    const { data } = ok(await supabase.from("parcelas").select("id").eq("compromisso_id", it.compromissoId));
-    const ids = ((data ?? []) as { id: string }[]).map((p) => p.id);
+    const { data } = ok(await supabase.from("parcelas").select("id,vencimento").eq("compromisso_id", it.compromissoId));
+    const todas = (data ?? []) as { id: string; vencimento: string }[];
+    const alvo = modo === "todos" ? todas : modo === "este" ? todas.filter((p) => p.id === it.ref) : todas.filter((p) => p.vencimento >= it.prevista);
+    const ids = alvo.map((p) => p.id);
     if (ids.length) {
       ok(await supabase.from("confirmacoes").delete().in("origem_id", ids));
       ok(await supabase.from("comprovantes").delete().in("parcela_id", ids));
-      ok(await supabase.from("parcelas").delete().eq("compromisso_id", it.compromissoId));
+      ok(await supabase.from("parcelas").delete().in("id", ids));
     }
-    ok(await supabase.from("compromissos").delete().eq("id", it.compromissoId));
+    if (ids.length === todas.length) ok(await supabase.from("compromissos").delete().eq("id", it.compromissoId));
     return;
   }
-  ok(await supabase.from("confirmacoes").delete().eq("origem_id", it.ref));
-  if (it.tipo === "inv" && it.confirmado) await somarInvestido(perfil, -it.valor);
-  ok(await supabase.from(it.tipo === "ent" ? "entradas" : "avulsos").delete().eq("id", it.ref));
+  if (it.tipo === "ent") {
+    const { data } = ok(await supabase.from("entradas").select("*").eq("id", it.ref).single());
+    const e = data as { id: string; descricao: string; valor: number; data_recebimento: string; recorrente: boolean };
+    if (e.recorrente && modo !== "todos") {
+      // Keep the series; remember the skipped month or the stop date in the profile.
+      if (it.confId) ok(await supabase.from("confirmacoes").delete().eq("id", it.confId));
+      if (modo === "proximos" && it.prevista <= e.data_recebimento) { await excluir(it, "todos", perfil); return; }
+      if (!perfil) return;
+      const g = { ...(perfil.gastos_mensais ?? {}) };
+      if (modo === "este") g[`x:${e.id}:${it.prevista.slice(0, 7)}`] = 1; else g[`fim:${e.id}`] = Number(it.prevista.replace(/-/g, ""));
+      ok(await supabase.from("perfis").update({ gastos_mensais: g }).eq("user_id", perfil.user_id));
+      return;
+    }
+    const ids = e.recorrente || modo === "este" ? [e.id] : await irmaos("entradas", "data_recebimento", e.descricao, e.valor, modo === "todos" ? null : e.data_recebimento);
+    ok(await supabase.from("confirmacoes").delete().in("origem_id", ids));
+    ok(await supabase.from("entradas").delete().in("id", ids));
+    return;
+  }
+  const { data } = ok(await supabase.from("avulsos").select("*").eq("id", it.ref).single());
+  const a = data as { id: string; descricao: string; valor: number; data: string; categoria_id: string | null };
+  const ids = modo === "este" ? [a.id] : await irmaos("avulsos", "data", a.descricao, a.valor, modo === "todos" ? null : a.data, a.categoria_id);
+  if (it.tipo === "inv") {
+    const { data: cs } = ok(await supabase.from("confirmacoes").select("valor").in("origem_id", ids));
+    const total = ((cs ?? []) as { valor: number }[]).reduce((s2, c) => s2 + Number(c.valor), 0);
+    if (total) await somarInvestido(perfil, -total);
+  }
+  ok(await supabase.from("confirmacoes").delete().in("origem_id", ids));
+  ok(await supabase.from("avulsos").delete().in("id", ids));
+}
+
+/** Records of the same series: same name and amount (and category), from `desde` on (or all when null). */
+async function irmaos(tabela: "entradas" | "avulsos", campoData: string, descricao: string, valor: number, desde: string | null, categoria?: string | null) {
+  let q = supabase.from(tabela).select("id").eq("descricao", descricao).eq("valor", valor);
+  if (tabela === "entradas") q = q.eq("recorrente", false);
+  if (tabela === "avulsos") q = categoria ? q.eq("categoria_id", categoria) : q.is("categoria_id", null);
+  if (desde) q = q.gte(campoData, desde);
+  const { data } = ok(await q);
+  return ((data ?? []) as { id: string }[]).map((x) => x.id);
 }
 
 /** Edits a registered movement's name, planned amount and planned day (a bill is edited on its own page). */

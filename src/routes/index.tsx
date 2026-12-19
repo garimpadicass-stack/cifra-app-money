@@ -35,7 +35,7 @@ function Hoje() {
   const g = perfil?.gastos_mensais;
   // The daily budget is already taken out of the balance every day (see lib/diario).
   const saldo = saldoApp(confs, g, hoje);
-  const doDia = montarAgenda({ de: hoje, ate: hoje, parcelas, comps, entradas, avulsos, confs, invCatId: invCategoriaId(cats) });
+  const doDia = montarAgenda({ de: hoje, ate: hoje, ajustes: g, parcelas, comps, entradas, avulsos, confs, invCatId: invCategoriaId(cats) });
   const saidas = doDia.filter((x) => x.tipo !== "ent"); const ents = doDia.filter((x) => x.tipo === "ent");
   const emerg = reservas.find((r) => /emerg/i.test(r.nome));
   async function ok(it: ItemAgenda) {

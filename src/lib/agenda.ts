@@ -30,7 +30,7 @@ export function previstasEntrada(e: Entrada, de: string, ate: string): string[] 
 }
 
 export function montarAgenda(o: {
-  de: string; ate: string; desde?: string | null | undefined; parcelas: Parcela[]; comps: Compromisso[]; entradas: Entrada[]; avulsos: Avulso[]; confs: Confirmacao[]; invCatId?: string | null | undefined;
+  de: string; ate: string; desde?: string | null | undefined; ajustes?: Record<string, number> | null | undefined; parcelas: Parcela[]; comps: Compromisso[]; entradas: Entrada[]; avulsos: Avulso[]; confs: Confirmacao[]; invCatId?: string | null | undefined;
 }): ItemAgenda[] {
   const byComp = new Map(o.comps.map((c) => [c.id, c]));
   const out: ItemAgenda[] = [];
@@ -51,7 +51,10 @@ export function montarAgenda(o: {
   }
   for (const e of o.entradas) {
     const livres = confsDe(e.id).filter((c) => c.tipo === "entrada");
+    // A repeating income can skip one month ("x:<id>:<yyyy-mm>") or stop from a day on ("fim:<id>" = yyyymmdd).
+    const fim = o.ajustes?.[`fim:${e.id}`]; const fimIso = fim ? `${String(fim).slice(0, 4)}-${String(fim).slice(4, 6)}-${String(fim).slice(6, 8)}` : null;
     for (const prev of previstasEntrada(e, o.de, o.ate)) {
+      if (e.recorrente && ((fimIso && prev >= fimIso) || o.ajustes?.[`x:${e.id}:${prev.slice(0, 7)}`])) continue;
       // A confirmation belongs to the nearest planned day within 15 days (any day for a one-time income).
       let melhor = -1;
       livres.forEach((c, i) => { const d = Math.abs(dias(c.data, prev)); if ((!e.recorrente || d <= 15) && (melhor < 0 || d < Math.abs(dias(livres[melhor]!.data, prev)))) melhor = i; });

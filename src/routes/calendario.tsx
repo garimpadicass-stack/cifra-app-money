@@ -55,9 +55,9 @@ function Calendario() {
 
   const porDia = useMemo(() => {
     const m = new Map<string, ItemAgenda[]>();
-    for (const it of montarAgenda({ de, ate, desde, parcelas, comps, entradas, avulsos, confs, invCatId: invCat })) m.set(it.data, [...(m.get(it.data) ?? []), it]);
+    for (const it of montarAgenda({ de, ate, desde, ajustes: perfil?.gastos_mensais, parcelas, comps, entradas, avulsos, confs, invCatId: invCat })) m.set(it.data, [...(m.get(it.data) ?? []), it]);
     return m;
-  }, [de, ate, desde, parcelas, comps, entradas, avulsos, confs, invCat]);
+  }, [de, ate, desde, perfil, parcelas, comps, entradas, avulsos, confs, invCat]);
   const dia = (d: string) => {
     const its = porDia.get(d) ?? [];
     const soma = (k: Tipo) => its.filter((x) => x.tipo === k).reduce((s, x) => s + x.valor, 0);
@@ -121,7 +121,7 @@ function Calendario() {
           <button type="button" onClick={() => (ano !== null ? setAno(ano + 1) : irPara(vis + 1))} disabled={ano === null && vis >= meses.length - 1} aria-label={t("cal.mesProx")} className="grid size-7 place-items-center rounded-full opacity-80 hover:bg-brand-foreground/10 disabled:opacity-20"><ChevronRight className="size-4" /></button>
         </div>
       </header>
-      {ano !== null && <VisaoAno ano={ano} hoje={hoje} dados={{ desde, parcelas, comps, entradas, avulsos, confs, invCatId: invCat }} gastos={gastos}
+      {ano !== null && <VisaoAno ano={ano} hoje={hoje} dados={{ desde, ajustes: perfil?.gastos_mensais, parcelas, comps, entradas, avulsos, confs, invCatId: invCat }} gastos={gastos}
         onMes={(m) => { const i = meses.findIndex((M) => M.a === ano && M.m === m); setAno(null); if (i >= 0) pendente.current = i; }} />}
       <div ref={ref} className={cn("min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain scroll-pl-6 text-[9px] [scrollbar-width:none]", ano !== null && "hidden")}>
         <div className="flex w-max min-w-full">
@@ -172,7 +172,6 @@ const ACAO: Record<Tipo, Key> = { ent: "cal.recebi", av: "cal.paguei", comp: "ca
 function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: ItemAgenda[]; onClose: () => void }) {
   const refresh = useRefresh(); const { data: perfil } = usePerfil(); const { data: cats = [] } = useCategorias(); const { data: topicos = [] } = useTopicos();
   const { data: entradas = [] } = useEntradas();
-  const itensEnt = new Map(entradas.filter((e) => e.recorrente).map((e) => [e.id, 2]));
   const hoje = todayISO();
   const [desc, setDesc] = useState(""); const [valor, setValor] = useState(""); const [topico, setTopico] = useState("");
   const [rep, setRep] = useState<"uma" | "vezes" | "sempre">("uma"); const [vezes, setVezes] = useState("12");
@@ -243,9 +242,13 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
               )}
               {apagar === it.key && (
                 <div className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-2 text-xs">
-                  <p>{t(it.tipo === "comp" ? "cal.excluirComp" : it.tipo === "ent" && (itensEnt.get(it.ref) ?? 0) > 1 ? "cal.excluirSerie" : "cal.excluirUm")}</p>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="destructive" disabled={busy} onClick={() => rodar(async () => { await excluir(it, perfil); setApagar(null); toast.success(t("common.removido")); })}>{t("common.excluir")}</Button>
+                  <p className="font-medium">{t("cal.excluirQual")}</p>
+                  <div className="grid gap-1.5">
+                    {(["este", "proximos", "todos"] as const).map((m) => (
+                      <Button key={m} size="sm" variant={m === "este" ? "destructive" : "outline"} disabled={busy} className="justify-start"
+                        onClick={() => rodar(async () => { await excluir(it, m, perfil); setApagar(null); toast.success(t("common.removido")); })}>
+                        {t(`cal.excluir.${m}.${it.tipo === "comp" ? "comp" : "mov"}` as Key)}</Button>
+                    ))}
                     <Button size="sm" variant="ghost" onClick={() => setApagar(null)}>{t("common.cancelar")}</Button>
                   </div>
                 </div>

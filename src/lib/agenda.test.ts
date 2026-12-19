@@ -40,6 +40,13 @@ describe("agenda", () => {
     expect(montarAgenda({ ...base, parcelas, confs })[0]).toMatchObject({ valor: 1150.5, previsto: 1100, data: "2026-12-18" });
   });
 
+  it("a repeating income can skip one month or stop from a month on", () => {
+    const entradas = [{ id: "s", descricao: "Salário", valor: 2100, data_recebimento: "2027-01-05", recorrente: true }];
+    const r = { ...base, de: "2027-01-01", ate: "2027-04-30", entradas };
+    expect(montarAgenda({ ...r, ajustes: { "x:s:2027-02": 1 } }).map((x) => x.prevista)).toEqual(["2027-01-05", "2027-03-05", "2027-04-05"]);
+    expect(montarAgenda({ ...r, ajustes: { "fim:s": 20270305 } }).map((x) => x.prevista)).toEqual(["2027-01-05", "2027-02-05"]);
+  });
+
   it("repetition: once, n months, or no end (capped)", () => {
     expect(datasRepeticao("2026-12-31", 1)).toEqual(["2026-12-31"]);
     expect(datasRepeticao("2026-12-31", 3)).toEqual(["2026-12-31", "2027-01-31", "2027-02-28"]);
