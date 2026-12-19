@@ -1,3 +1,4 @@
+import { faturas, type Cartao } from "./cartao";
 import { fromISO, gerarVencimentos, toISO, type Avulso, type Compromisso, type Confirmacao, type Entrada, type Parcela } from "./finance";
 
 /**
@@ -6,7 +7,7 @@ import { fromISO, gerarVencimentos, toISO, type Avulso, type Compromisso, type C
  * once confirmed, otherwise the planned day.
  */
 export type ItemAgenda = {
-  key: string; tipo: "ent" | "av" | "comp" | "inv"; ref: string; titulo: string; sub?: string | undefined;
+  key: string; tipo: "ent" | "av" | "comp" | "inv" | "cart"; ref: string; titulo: string; sub?: string | undefined;
   /** Real amount once confirmed, otherwise the planned one. */
   valor: number; previsto: number; prevista: string; data: string; confirmado: boolean; confId?: string | undefined; compromissoId?: string | undefined;
 };
@@ -30,7 +31,7 @@ export function previstasEntrada(e: Entrada, de: string, ate: string): string[] 
 }
 
 export function montarAgenda(o: {
-  de: string; ate: string; desde?: string | null | undefined; ajustes?: Record<string, number> | null | undefined; parcelas: Parcela[]; comps: Compromisso[]; entradas: Entrada[]; avulsos: Avulso[]; confs: Confirmacao[]; invCatId?: string | null | undefined;
+  de: string; ate: string; desde?: string | null | undefined; ajustes?: Record<string, number> | null | undefined; cartoes?: Cartao[] | undefined; parcelas: Parcela[]; comps: Compromisso[]; entradas: Entrada[]; avulsos: Avulso[]; confs: Confirmacao[]; invCatId?: string | null | undefined;
 }): ItemAgenda[] {
   const byComp = new Map(o.comps.map((c) => [c.id, c]));
   const out: ItemAgenda[] = [];
@@ -44,7 +45,14 @@ export function montarAgenda(o: {
       prevista: p.vencimento, data: paga && p.data_pagamento ? p.data_pagamento : p.vencimento, confirmado: paga, compromissoId: c.id });
   }
   const confsDe = (id: string) => o.confs.filter((c) => c.origem_id === id);
+  // Card purchases are not outflows by themselves: they show up as one bill per card, on its due date.
+  const cardIds = new Set((o.cartoes ?? []).map((c) => c.id));
+  for (const f of faturas(o.cartoes ?? [], o.avulsos, o.confs)) {
+    out.push({ key: `f${f.cartao.id}${f.vencimento}`, tipo: "cart", ref: f.cartao.id, titulo: f.cartao.nome, sub: `${f.compras.length} compra(s)`,
+      valor: f.valorPago ?? f.total, previsto: f.total, prevista: f.vencimento, data: f.pagaEm ?? f.vencimento, confirmado: f.paga, confId: f.confId });
+  }
   for (const a of o.avulsos) {
+    if (a.categoria_id && cardIds.has(a.categoria_id)) continue;
     const conf = confsDe(a.id)[0];
     out.push({ key: "a" + a.id, tipo: o.invCatId && a.categoria_id === o.invCatId ? "inv" : "av", ref: a.id, titulo: a.descricao, valor: Number(conf?.valor ?? a.valor), previsto: Number(a.valor),
       prevista: a.data, data: conf?.data ?? a.data, confirmado: !!conf, confId: conf?.id });

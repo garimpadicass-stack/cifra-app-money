@@ -3,7 +3,7 @@ import { MoneyInput } from "@/components/cifra/MoneyInput";
 import { lerValor, paraValor } from "@/lib/valor";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, LayoutGrid, Pencil, Trash2, Check, ChevronDown, ChevronLeft, ChevronRight, DollarSign } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, CreditCard, CalendarRange, LayoutGrid, Pencil, Trash2, Check, ChevronDown, ChevronLeft, ChevronRight, DollarSign } from "lucide-react";
 import { F } from "@/components/cifra/CompromissoForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntradas, useGastos, useParcelas, usePerfil, useRefresh, useTopicos } from "@/lib/queries";
 import { comecoApp } from "@/lib/diario";
+import { cartoesDe } from "@/lib/cartao";
 import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
 import { confirmar, desfazer, editar, excluir, invCategoriaId, registrar } from "@/lib/acoes";
 import { Link } from "@tanstack/react-router";
@@ -26,14 +27,14 @@ export const Route = createFileRoute("/calendario")({
 
 type Tipo = ItemAgenda["tipo"];
 type Modo = "todos" | Tipo;
-const COLS: { k: Tipo; l: Key }[] = [{ k: "ent", l: "c.entradas" }, { k: "av", l: "c.avulsos" }, { k: "comp", l: "c.comp" }, { k: "inv", l: "c.inv" }];
-const NOME_TIPO: Record<Tipo, Key> = { ent: "c.entradas", av: "c.avulsos", comp: "c.comp", inv: "c.inv" };
+const COLS: { k: Tipo; l: Key }[] = [{ k: "ent", l: "c.entradas" }, { k: "av", l: "c.avulsos" }, { k: "comp", l: "c.comp" }, { k: "cart", l: "c.cartao" }, { k: "inv", l: "c.inv" }];
+const NOME_TIPO: Record<Tipo, Key> = { ent: "c.entradas", av: "c.avulsos", comp: "c.comp", inv: "c.inv", cart: "c.cartao" };
 const ANTES = 6, DEPOIS = 12;
 const compact = (v: number) => new Intl.NumberFormat(getLocale(), { notation: "compact", maximumFractionDigits: v < 1000 ? 0 : 1 }).format(v);
 const iso = (a: number, m: number, d: number) => `${a}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-const COR: Record<Tipo, string> = { ent: "text-income", av: "text-expense", comp: "text-orange-600 dark:text-orange-400", inv: "text-primary" };
-const ICONE = { ent: ArrowUp, av: ArrowDown, comp: CalendarClock, inv: DollarSign } as const;
-const BOLA: Record<Tipo, string> = { ent: "bg-income text-white", av: "bg-expense text-white", comp: "bg-orange-500 text-white", inv: "bg-income text-white" };
+const COR: Record<Tipo, string> = { ent: "text-income", av: "text-expense", comp: "text-orange-600 dark:text-orange-400", inv: "text-primary", cart: "text-violet-600 dark:text-violet-400" };
+const ICONE = { ent: ArrowUp, av: ArrowDown, comp: CalendarClock, inv: DollarSign, cart: CreditCard } as const;
+const BOLA: Record<Tipo, string> = { ent: "bg-income text-white", av: "bg-expense text-white", comp: "bg-orange-500 text-white", inv: "bg-income text-white", cart: "bg-violet-500 text-white" };
 /** Round badge that identifies each kind of movement: up arrow (income), down arrow (one-off), clock (bill), $ (investment). */
 function TipoIcone({ k, className }: { k: Tipo; className?: string }) {
   const I = ICONE[k];
@@ -44,7 +45,7 @@ function Calendario() {
   const { data: parcelas = [] } = useParcelas(); const { data: comps = [] } = useCompromissos(); const { data: entradas = [] } = useEntradas();
   const { data: avulsos = [] } = useAvulsos(); const { data: gastos = [] } = useGastos(); const { data: confs = [] } = useConfirmacoes();
   const { data: cats = [] } = useCategorias(); const { data: perfil } = usePerfil();
-  const desde = comecoApp(perfil?.gastos_mensais);
+  const desde = comecoApp(perfil?.gastos_mensais); const cartoes = cartoesDe(cats, perfil?.gastos_mensais);
   const [modo, setModo] = useState<Modo>("todos"); const [vis, setVis] = useState(0); const [sel, setSel] = useState<{ d: string; tipo: Tipo } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [ano, setAno] = useState<number | null>(null); const pendente = useRef<number | null>(null);
@@ -57,14 +58,14 @@ function Calendario() {
 
   const porDia = useMemo(() => {
     const m = new Map<string, ItemAgenda[]>();
-    for (const it of montarAgenda({ de, ate, desde, ajustes: perfil?.gastos_mensais, parcelas, comps, entradas, avulsos, confs, invCatId: invCat })) m.set(it.data, [...(m.get(it.data) ?? []), it]);
+    for (const it of montarAgenda({ de, ate, desde, ajustes: perfil?.gastos_mensais, cartoes, parcelas, comps, entradas, avulsos, confs, invCatId: invCat })) m.set(it.data, [...(m.get(it.data) ?? []), it]);
     return m;
   }, [de, ate, desde, perfil, parcelas, comps, entradas, avulsos, confs, invCat]);
   const dia = (d: string) => {
     const its = porDia.get(d) ?? [];
     const soma = (k: Tipo) => its.filter((x) => x.tipo === k).reduce((s, x) => s + x.valor, 0);
     const feito = (k: Tipo) => its.some((x) => x.tipo === k) && its.filter((x) => x.tipo === k).every((x) => x.confirmado);
-    return { its, ent: soma("ent"), av: soma("av"), comp: soma("comp"), inv: soma("inv"), feito,
+    return { its, ent: soma("ent"), av: soma("av"), comp: soma("comp"), inv: soma("inv"), cart: soma("cart"), feito,
       atraso: its.some((x) => x.tipo === "comp" && !x.confirmado && d < hoje), breve: d >= hoje && d <= addDaysISO(hoje, 3) };
   };
 
@@ -90,7 +91,7 @@ function Calendario() {
 
   const mv = meses[Math.min(Math.max(vis, 0), meses.length - 1)]!;
   let totE = 0, totS = 0, totI = 0;
-  for (let i = 1; i <= mv.dias; i++) { const x = dia(iso(mv.a, mv.m, i)); totE += x.ent; totS += x.av + x.comp; totI += x.inv; }
+  for (let i = 1; i <= mv.dias; i++) { const x = dia(iso(mv.a, mv.m, i)); totE += x.ent; totS += x.av + x.comp + x.cart; totI += x.inv; }
   const mesStr = `${mv.a}-${String(mv.m + 1).padStart(2, "0")}`;
   totS += gastos.filter((g) => g.data.startsWith(mesStr) && (!desde || g.data >= desde)).reduce((s, g) => s + Number(g.valor), 0);
   const perf = totE - totS;
@@ -123,7 +124,7 @@ function Calendario() {
           <button type="button" onClick={() => (ano !== null ? setAno(ano + 1) : irPara(vis + 1))} disabled={ano === null && vis >= meses.length - 1} aria-label={t("cal.mesProx")} className="grid size-7 place-items-center rounded-full opacity-80 hover:bg-brand-foreground/10 disabled:opacity-20"><ChevronRight className="size-4" /></button>
         </div>
       </header>
-      {ano !== null && <VisaoAno ano={ano} hoje={hoje} dados={{ desde, ajustes: perfil?.gastos_mensais, parcelas, comps, entradas, avulsos, confs, invCatId: invCat }} gastos={gastos}
+      {ano !== null && <VisaoAno ano={ano} hoje={hoje} dados={{ desde, ajustes: perfil?.gastos_mensais, cartoes, parcelas, comps, entradas, avulsos, confs, invCatId: invCat }} gastos={gastos}
         onMes={(m) => { const i = meses.findIndex((M) => M.a === ano && M.m === m); setAno(null); if (i >= 0) pendente.current = i; }} />}
       <div ref={ref} className={cn("min-h-0 flex-1 snap-x snap-mandatory overflow-auto overscroll-contain scroll-pl-6 text-[9px] [scrollbar-width:none]", ano !== null && "hidden")}>
         <div className="flex w-max min-w-full">
@@ -168,12 +169,13 @@ function Calendario() {
   );
 }
 
-const NOVO: Record<Tipo, Key> = { ent: "cal.novoEnt", av: "cal.novoAv", comp: "cal.novoComp", inv: "cal.novoInv" };
-const ACAO: Record<Tipo, Key> = { ent: "cal.recebi", av: "cal.paguei", comp: "cal.paguei", inv: "cal.investi" };
+const NOVO: Record<Tipo, Key> = { ent: "cal.novoEnt", av: "cal.novoAv", comp: "cal.novoComp", inv: "cal.novoInv", cart: "cal.novoCart" };
+const ACAO: Record<Tipo, Key> = { ent: "cal.recebi", av: "cal.paguei", comp: "cal.paguei", inv: "cal.investi", cart: "cal.paguei" };
 
 function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: ItemAgenda[]; onClose: () => void }) {
   const refresh = useRefresh(); const { data: perfil } = usePerfil(); const { data: cats = [] } = useCategorias(); const { data: topicos = [] } = useTopicos();
   const { data: entradas = [] } = useEntradas();
+  const cartoes = cartoesDe(cats, perfil?.gastos_mensais); const [cartaoId, setCartaoId] = useState("");
   const hoje = todayISO();
   const [desc, setDesc] = useState(""); const [valor, setValor] = useState(""); const [topico, setTopico] = useState("");
   const [rep, setRep] = useState<"uma" | "vezes" | "sempre">("uma"); const [vezes, setVezes] = useState("12");
@@ -193,7 +195,7 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
     const n = rep === "uma" ? 1 : rep === "sempre" ? null : parseInt(vezes);
     if (n !== null && !(n >= 1 && n <= 999)) return void toast.error(t("cal.vezesInvalido"));
     await rodar(async () => {
-      await registrar({ tipo, descricao: desc.trim(), valor: v, data: inicio || d, vezes: n, topicoId: topico || null }, cats);
+      await registrar({ tipo, descricao: desc.trim(), valor: v, data: inicio || d, vezes: n, topicoId: topico || null, cartaoId: cartaoId || null }, cats);
       toast.success(t("common.salvo")); setDesc(""); setValor(""); setRep("uma");
     });
   }
@@ -218,11 +220,12 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
                   <p className="text-xs text-muted-foreground">{it.sub ? `${it.sub} · ` : ""}{it.confirmado ? t("cal.feito", { d: formatDate(it.data) }) : t("cal.prevista", { d: formatDate(it.prevista) })}{it.confirmado && it.valor !== it.previsto ? ` · ${t("cal.previstoV", { v: formatBRL(it.previsto) })}` : ""}</p>
                 </div>
                 <span className={cn("font-semibold tabular-nums", COR[it.tipo])}>{it.tipo === "ent" ? "+ " : it.tipo === "inv" ? "" : "− "}{formatBRL(it.valor)}</span>
-                {it.tipo === "comp" && it.compromissoId
+                {it.tipo === "cart" ? <Link to="/cartoes" aria-label={t("c.cartao")} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Pencil className="size-4" /></Link>
+                  : it.tipo === "comp" && it.compromissoId
                   ? <Link to="/compromissos/$id" params={{ id: it.compromissoId }} aria-label={t("common.editar")} className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Pencil className="size-4" /></Link>
                   : <button type="button" aria-label={t("common.editar")} onClick={() => setEd(ed?.key === it.key ? null : { key: it.key, descricao: it.titulo, valor: paraValor(it.previsto), data: it.tipo === "ent" ? (entradas.find((e) => e.id === it.ref)?.data_recebimento ?? it.prevista) : it.prevista })}
                     className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Pencil className="size-4" /></button>}
-                <button type="button" aria-label={t("common.excluir")} onClick={() => setApagar(apagar === it.key ? null : it.key)} className="-mr-1 grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Trash2 className="size-4" /></button>
+                {it.tipo !== "cart" && <button type="button" aria-label={t("common.excluir")} onClick={() => setApagar(apagar === it.key ? null : it.key)} className="-mr-1 grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Trash2 className="size-4" /></button>}
               </div>
               {ed?.key === it.key && (
                 <div className="space-y-2 rounded-xl border bg-muted/50 p-2">
@@ -281,6 +284,10 @@ function DiaDialog({ d, tipo, itens, onClose }: { d: string; tipo: Tipo; itens: 
           <F l={t("cal.descricao")} id="cd"><Input id="cd" required value={desc} onChange={(e) => setDesc(e.target.value)} /></F>
           <F l={t("common.valor")} id="cv"><MoneyInput id="cv" required value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" /></F>
           <F l={t("cal.comecaEm")} id="ci"><Input id="ci" type="date" required value={inicio} onChange={(e) => setInicio(e.target.value)} /></F>
+          {tipo === "cart" && (cartoes.length
+            ? <F l={t("c.cartao")} id="cc"><select id="cc" required value={cartaoId} onChange={(e) => setCartaoId(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">{t("cart.escolha")}</option>{cartoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></F>
+            : <Link to="/cartoes" className="block rounded-xl bg-violet-500/10 px-3 py-2 text-sm text-violet-700 dark:text-violet-300">{t("cart.nenhumCriar")}</Link>)}
+          {tipo === "cart" && <p className="text-[11px] text-muted-foreground">{t("cart.dicaValor")}</p>}
           {tipo === "comp" && <F l={t("comp.topico")} id="ct"><select id="ct" value={topico} onChange={(e) => setTopico(e.target.value)} className="h-10 w-full rounded-md border bg-background px-3 text-sm"><option value="">{t("topico.sem")}</option>{topicos.map((tp) => <option key={tp.id} value={tp.id}>{tp.nome}</option>)}</select></F>}
           <p className="text-sm font-medium">{t("cal.repete")}</p>
           <div className="grid gap-2">
@@ -310,9 +317,9 @@ function VisaoAno({ ano, hoje, dados, gastos, onMes }: {
     const its = itens.filter((x) => x.data.startsWith(pre));
     const soma = (f: (x: ItemAgenda) => boolean) => its.filter(f).reduce((s, x) => s + x.valor, 0);
     const ent = soma((x) => x.tipo === "ent"), inv = soma((x) => x.tipo === "inv");
-    const sai = soma((x) => x.tipo === "av" || x.tipo === "comp") + gastos.filter((g) => g.data.startsWith(pre)).reduce((s, g) => s + Number(g.valor), 0);
+    const sai = soma((x) => x.tipo === "av" || x.tipo === "comp" || x.tipo === "cart") + gastos.filter((g) => g.data.startsWith(pre)).reduce((s, g) => s + Number(g.valor), 0);
     const antes = !!dados.desde && `${pre}-31` < dados.desde;
-    const saiPrev = its.filter((x) => (x.tipo === "av" || x.tipo === "comp") && !x.confirmado).reduce((s, x) => s + x.valor, 0);
+    const saiPrev = its.filter((x) => (x.tipo === "av" || x.tipo === "comp" || x.tipo === "cart") && !x.confirmado).reduce((s, x) => s + x.valor, 0);
     return { m, pre, ent, sai, saiPrev, inv, res: ent - sai, antes };
   });
   const max = Math.max(1, ...linhas.map((l) => Math.max(l.ent, l.sai)));

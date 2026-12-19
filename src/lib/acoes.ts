@@ -39,7 +39,7 @@ export async function desfazer(it: ItemAgenda, perfil?: Perfil | null) {
   if (it.tipo === "inv") await somarInvestido(perfil, -it.valor);
 }
 
-export type NovoMov = { tipo: ItemAgenda["tipo"]; descricao: string; valor: number; data: string; vezes: number | null; topicoId?: string | null };
+export type NovoMov = { tipo: ItemAgenda["tipo"]; descricao: string; valor: number; data: string; vezes: number | null; topicoId?: string | null; cartaoId?: string | null };
 
 /** Registers a new movement starting on `data`: once (vezes = 1), for n months, or with no end (vezes = null). */
 export async function registrar(n: NovoMov, cats: Categoria[]) {
@@ -48,6 +48,15 @@ export async function registrar(n: NovoMov, cats: Categoria[]) {
     const rows = n.vezes === null ? [{ descricao: n.descricao, valor: n.valor, data_recebimento: n.data, recorrente: true }]
       : datas.map((d) => ({ descricao: n.descricao, valor: n.valor, data_recebimento: d, recorrente: false }));
     ok(await supabase.from("entradas").insert(rows)); return;
+  }
+  if (n.tipo === "cart") {
+    // Card purchase: once = cash, N = split in N monthly installments (the amount typed is the total),
+    // "no end" = a monthly subscription for 10 years. Nothing leaves the balance until the bill is paid.
+    if (!n.cartaoId) throw new Error("Escolha o cartão.");
+    const parcelas = n.vezes ?? null; const qtd = datas.length;
+    const v = parcelas && parcelas > 1 ? Math.round((n.valor / parcelas) * 100) / 100 : n.valor;
+    ok(await supabase.from("avulsos").insert(datas.map((d, i) => ({ descricao: parcelas && parcelas > 1 ? `${n.descricao} (${i + 1}/${qtd})` : n.descricao, valor: v, data: d, categoria_id: n.cartaoId }))));
+    return;
   }
   if (n.tipo === "av" || n.tipo === "inv") {
     const categoria_id = n.tipo === "inv" ? await garantirInvCategoria(cats) : null;
@@ -69,6 +78,7 @@ export type ModoExcluir = "este" | "proximos" | "todos";
  * A series registered "for N months" is N records with the same name, amount and kind.
  */
 export async function excluir(it: ItemAgenda, modo: ModoExcluir, perfil?: Perfil | null) {
+  if (it.tipo === "cart") return; // purchases are deleted on the Cards screen
   if (it.tipo === "comp" && it.compromissoId) {
     const { data } = ok(await supabase.from("parcelas").select("id,vencimento").eq("compromisso_id", it.compromissoId));
     const todas = (data ?? []) as { id: string; vencimento: string }[];
@@ -131,4 +141,19 @@ export async function editar(it: ItemAgenda, n: { descricao: string; valor: numb
   if (it.tipo === "av" || it.tipo === "inv") {
     ok(await supabase.from("avulsos").update({ descricao: n.descricao, valor: n.valor, data: n.data }).eq("id", it.ref));
   }
+}
+
+/** Creates a card (a hidden category) and saves its limit, closing and due days in the profile. */
+export async function salvarCartao(perfil: Perfil, c: { id?: string; nome: string; limite: number; fechamento: number; vencimento: number }) {
+  let id = c.id;
+  if (id) ok(await supabase.from("categorias").update({ nome: c.nome }).eq("id", id));
+  else { const r = ok(await supabase.from("categorias").insert({ chave: "cartao", nome: c.nome }).select("id").single()); id = (r.data as { id: string }).id; }
+  const g = { ...(perfil.gastos_mensais ?? {}), [`cl:${id}`]: c.limite, [`cf:${id}`]: c.fechamento, [`cv:${id}`]: c.vencimento };
+  ok(await supabase.from("perfis").update({ gastos_mensais: g }).eq("user_id", perfil.user_id));
+  return id!;
+}
+export async function excluirCartao(id: string) {
+  ok(await supabase.from("confirmacoes").delete().eq("origem_id", id));
+  ok(await supabase.from("avulsos").delete().eq("categoria_id", id));
+  ok(await supabase.from("categorias").delete().eq("id", id));
 }

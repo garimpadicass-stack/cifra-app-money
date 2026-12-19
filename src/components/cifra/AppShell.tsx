@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { CalendarCheck, CalendarDays, CircleDollarSign, HelpCircle, Home, ListChecks, Menu, MousePointerClick, PiggyBank, LogOut, Moon, Sparkles, UserRound, Languages } from "lucide-react";
+import { CalendarCheck, CalendarDays, CircleDollarSign, CreditCard, HelpCircle, Home, ListChecks, Menu, MousePointerClick, PiggyBank, LogOut, Moon, Sparkles, UserRound, Languages } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { LangProvider, t, useLang, type Key } from "@/lib/i18n";
@@ -76,10 +76,10 @@ function ComPerfil({ session, children }: { session: Session; children: ReactNod
 }
 
 /** Walkthrough: shown once per user on this device, and again from the menu. Each step opens the screen it explains. */
-const PASSOS: { k: number; nav?: number; to?: "/" | "/calendario" | "/compromissos" | "/reservas"; icon: typeof Home }[] = [
+const PASSOS: { k: number; nav?: number; to?: "/" | "/calendario" | "/compromissos" | "/cartoes" | "/reservas"; icon: typeof Home }[] = [
   { k: 0, icon: Sparkles }, { k: 1, nav: 0, to: "/", icon: Home }, { k: 2, nav: 1, to: "/calendario", icon: CalendarDays },
   { k: 3, nav: 1, to: "/calendario", icon: MousePointerClick }, { k: 4, nav: 2, icon: CircleDollarSign },
-  { k: 5, nav: 3, to: "/compromissos", icon: ListChecks }, { k: 6, nav: 4, to: "/reservas", icon: PiggyBank },
+  { k: 5, nav: 3, to: "/compromissos", icon: ListChecks }, { k: 7, nav: 4, to: "/cartoes", icon: CreditCard }, { k: 6, nav: 5, to: "/reservas", icon: PiggyBank },
 ];
 function ComTour({ userId, children }: { userId: string; children: ReactNode }) {
   const chave = `cifra-tour-${userId}`;
@@ -128,7 +128,7 @@ function ComTour({ userId, children }: { userId: string; children: ReactNode }) 
           </div>
           {p.nav !== undefined && (
             <span aria-hidden className="absolute -bottom-2.5 size-5 -translate-x-1/2 rotate-45 rounded-sm bg-card transition-[left] duration-500 ease-out"
-              style={{ left: `calc(0.375rem + (${p.nav} + 0.5) * (100% - 0.75rem) / 5)` }} />
+              style={{ left: `calc(0.375rem + (${p.nav} + 0.5) * (100% - 0.75rem) / ${N})` }} />
           )}
           </div>
         </div>
@@ -142,17 +142,19 @@ const items = [
   { to: "/calendario", k: "nav.calendario", icon: CalendarDays },
   null,
   { to: "/compromissos", k: "nav.compromissos", icon: ListChecks },
+  { to: "/cartoes", k: "nav.cartoes", icon: CreditCard },
   { to: "/reservas", k: "nav.reservas", icon: PiggyBank },
 ] as const;
+const N = items.length;
 
 function BottomNav({ destaque }: { destaque?: number | undefined }) {
   const path = useLocation({ select: (l) => l.pathname });
   const idx = items.findIndex((i) => i && (i.to === "/" ? path === "/" : path.startsWith(i.to)));
   return (
     <nav className={cn("pointer-events-none fixed inset-x-0 bottom-0 px-4 pb-safe", destaque === undefined ? "z-40" : "z-[60] [&_ul]:pointer-events-none")}>
-      <ul className="pointer-events-auto relative mx-auto mb-3 grid max-w-md grid-cols-5 rounded-full bg-brand p-1.5 text-brand-foreground shadow-xl shadow-black/25">
+      <ul className="pointer-events-auto relative mx-auto mb-3 grid max-w-md grid-cols-6 rounded-full bg-brand p-1.5 text-brand-foreground shadow-xl shadow-black/25">
         {idx >= 0 && <span aria-hidden className="absolute inset-y-1.5 rounded-full bg-brand-foreground/15 transition-[left] duration-300 ease-out"
-          style={{ left: `calc(0.375rem + ${idx} * (100% - 0.75rem) / 5)`, width: "calc((100% - 0.75rem) / 5)" }} />}
+          style={{ left: `calc(0.375rem + ${idx} * (100% - 0.75rem) / ${N})`, width: `calc((100% - 0.75rem) / ${N})` }} />}
         {items.map((it, i) => it === null ? (
           <li key="ai" className={cn("relative z-10 flex items-center justify-center transition-opacity", destaque !== undefined && destaque !== i && "opacity-30")}>
             <button type="button" onClick={() => toast(t("soon"), { description: t("soon.desc") })} aria-label={`${t("nav.assistente")} · ${t("soon")}`}
