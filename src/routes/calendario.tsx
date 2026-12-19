@@ -318,9 +318,9 @@ function VisaoAno({ ano, hoje, dados, gastos, onMes }: {
   const max = Math.max(1, ...linhas.map((l) => Math.max(l.ent, l.sai)));
   const [aberto, setAberto] = useState<number | null>(null);
   /** What makes up a month's outflows: grouped by name, split into confirmed and still planned. */
-  const detalhe = (pre: string) => {
+  const detalhe = (pre: string, entradas: boolean) => {
     const m = new Map<string, { titulo: string; tipo: Tipo; pago: number; previsto: number; n: number }>();
-    for (const x of itens) if (x.data.startsWith(pre) && x.tipo !== "ent") {
+    for (const x of itens) if (x.data.startsWith(pre) && (x.tipo === "ent") === entradas) {
       const k = x.tipo + x.titulo; const g = m.get(k) ?? { titulo: x.titulo, tipo: x.tipo, pago: 0, previsto: 0, n: 0 };
       if (x.confirmado) g.pago += x.valor; else g.previsto += x.valor; g.n++; m.set(k, g);
     }
@@ -330,11 +330,13 @@ function VisaoAno({ ano, hoje, dados, gastos, onMes }: {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
       <div className="space-y-2">
-        {linhas.map((l) => l.antes ? (
-          <div key={l.m} className="flex items-center justify-between rounded-2xl border border-dashed px-3 py-2 text-xs text-muted-foreground">
-            <span className="first-letter:uppercase">{new Date(ano, l.m, 1).toLocaleDateString(getLocale(), { month: "long" })}</span><span>{t("cal.antesApp")}</span>
-          </div>
-        ) : (
+        {linhas.some((l) => l.antes) && (() => {
+          // Months before the person started are folded into one line.
+          const ant = linhas.filter((l) => l.antes); const nome = (m: number) => new Date(ano, m, 1).toLocaleDateString(getLocale(), { month: "long" });
+          return <div className="flex items-center justify-between rounded-2xl border border-dashed px-3 py-2 text-xs text-muted-foreground">
+            <span className="first-letter:uppercase">{ant.length > 1 ? `${nome(ant[0]!.m)} – ${nome(ant.at(-1)!.m)}` : nome(ant[0]!.m)}</span><span>{t("cal.antesApp")}</span></div>;
+        })()}
+        {linhas.filter((l) => !l.antes).map((l) => (
           <button key={l.m} type="button" onClick={() => onMes(l.m)} className={cn("card-soft block w-full p-3 text-left", l.pre === hoje.slice(0, 7) && "ring-2 ring-primary/50")}>
             <div className="flex items-baseline justify-between">
               <span className="text-sm font-semibold first-letter:uppercase">{new Date(ano, l.m, 1).toLocaleDateString(getLocale(), { month: "long" })}</span>
@@ -347,20 +349,31 @@ function VisaoAno({ ano, hoje, dados, gastos, onMes }: {
             <div className="mt-1.5 flex flex-wrap gap-x-3 text-[11px] tabular-nums text-muted-foreground">
               <span className="text-income">+ {formatBRL(l.ent)}</span><span className="text-expense">− {formatBRL(l.sai)}{l.saiPrev > 0 ? <span className="text-muted-foreground"> ({t("cal.dosQuais", { v: formatBRL(l.saiPrev) })})</span> : null}</span>
               {l.inv > 0 && <span className="text-primary">{t("c.inv")}: {formatBRL(l.inv)}</span>}
-              {l.sai > 0 && <span role="button" tabIndex={0} className="ml-auto font-medium text-primary underline-offset-2 hover:underline"
+              {(l.sai > 0 || l.ent > 0) && <span role="button" tabIndex={0} className="ml-auto font-medium text-primary underline-offset-2 hover:underline"
                 onClick={(e) => { e.stopPropagation(); setAberto(aberto === l.m ? null : l.m); }}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setAberto(aberto === l.m ? null : l.m); } }}>{t(aberto === l.m ? "cal.ocultar" : "cal.composicao")}</span>}
             </div>
             {aberto === l.m && (
-              <div className="mt-2 divide-y rounded-xl bg-muted/60 px-3 text-xs" onClick={(e) => e.stopPropagation()}>
-                {detalhe(l.pre).map((g) => (
-                  <div key={g.tipo + g.titulo} className="flex items-center gap-2 py-1.5">
-                    <TipoIcone k={g.tipo} className="size-4" />
-                    <span className="min-w-0 flex-1 truncate">{g.titulo}{g.n > 1 ? ` ×${g.n}` : ""}</span>
-                    {g.pago > 0 && <span className="tabular-nums font-semibold">{t("cal.pago")} {formatBRL(g.pago)}</span>}
-                    {g.previsto > 0 && <span className="tabular-nums text-muted-foreground">{t("cal.aPagar")} {formatBRL(g.previsto)}</span>}
-                  </div>
-                ))}
+              <div className="mt-2 space-y-2 text-xs" onClick={(e) => e.stopPropagation()}>
+                {([true, false] as const).map((ent) => {
+                  const gs = detalhe(l.pre, ent); if (!gs.length) return null;
+                  return (
+                    <div key={String(ent)} className="rounded-xl bg-muted/60 px-3 py-1">
+                      <p className={cn("flex justify-between py-1 font-semibold", ent ? "text-income" : "text-expense")}>
+                        <span>{t(ent ? "c.entradas" : "c.saidas")}</span><span className="tabular-nums">{ent ? "+" : "−"} {formatBRL(ent ? l.ent : l.sai + l.inv)}</span></p>
+                      <div className="divide-y border-t">
+                        {gs.map((g) => (
+                          <div key={g.tipo + g.titulo} className="flex items-center gap-2 py-1.5">
+                            <TipoIcone k={g.tipo} className="size-4" />
+                            <span className="min-w-0 flex-1 truncate">{g.titulo}{g.n > 1 ? ` ×${g.n}` : ""}</span>
+                            {g.pago > 0 && <span className="tabular-nums font-semibold">{t(ent ? "cal.recebido" : "cal.pago")} {formatBRL(g.pago)}</span>}
+                            {g.previsto > 0 && <span className="tabular-nums text-muted-foreground">{t(ent ? "cal.aReceber" : "cal.aPagar")} {formatBRL(g.previsto)}</span>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </button>
