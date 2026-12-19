@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChevronRight, FolderPlus } from "lucide-react";
-import { PageHeader } from "@/components/cifra/AppShell";
+import { AbasCompromissos, PageHeader } from "@/components/cifra/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
@@ -45,6 +45,7 @@ function Lista() {
       <PageHeader title={t("nav.compromissos")} subtitle={t("topico.ativos", { n: topicos.length })} action={
         <Button onClick={() => setNovo(!novo)} className="rounded-full bg-mint text-mint-foreground hover:bg-mint/90"><FolderPlus />{t("topico.novo")}</Button>} />
       <div className="-mt-5 space-y-3 px-4">
+        <AbasCompromissos atual="contas" />
         {novo && <form onSubmit={criar} className="card-soft flex gap-2 p-3"><Input autoFocus value={nome} onChange={(e) => setNome(e.target.value)} placeholder={t("topico.ex")} aria-label={t("topico.nome")} /><Button type="submit">{t("common.salvar")}</Button></form>}
         {antigas.length > 0 && (
           <div className="card-soft space-y-2 border border-warning/40 p-4 text-sm">

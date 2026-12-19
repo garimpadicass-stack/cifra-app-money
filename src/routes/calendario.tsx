@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAvulsos, useCategorias, useCompromissos, useConfirmacoes, useEntradas, useGastos, useParcelas, usePerfil, useRefresh, useTopicos } from "@/lib/queries";
-import { comecoApp } from "@/lib/diario";
+import { comecoApp, saldoApp, totalMensal, valorDiario } from "@/lib/diario";
 import { cartoesDe } from "@/lib/cartao";
 import { montarAgenda, type ItemAgenda } from "@/lib/agenda";
 import { confirmar, desfazer, editar, excluir, invCategoriaId, registrar } from "@/lib/acoes";
@@ -95,6 +95,17 @@ function Calendario() {
   const mesStr = `${mv.a}-${String(mv.m + 1).padStart(2, "0")}`;
   totS += gastos.filter((g) => g.data.startsWith(mesStr) && (!desde || g.data >= desde)).reduce((s, g) => s + Number(g.valor), 0);
   const perf = totE - totS;
+  // In the current month, what matters is where the balance will land: today's real balance, plus income still to come,
+  // minus everything still to pay this month (overdue bills included) and the daily budget for the days left.
+  const ehMesAtual = mesStr === hoje.slice(0, 7);
+  const fimMes = iso(mv.a, mv.m, mv.dias);
+  const pendIn = [...porDia.entries()].filter(([d]) => d >= hoje && d <= fimMes).flatMap(([, its]) => its).filter((x) => x.tipo === "ent" && !x.confirmado).reduce((s2, x) => s2 + x.valor, 0);
+  const pendOut = [...porDia.entries()].filter(([d]) => d.startsWith(mesStr)).flatMap(([, its]) => its).filter((x) => x.tipo !== "ent" && !x.confirmado).reduce((s2, x) => s2 + x.valor, 0)
+    + parcelas.filter((p) => p.situacao !== "paga" && p.vencimento < (desde ?? de) && comps.some((c) => c.id === p.compromisso_id && !c.encerrado)).reduce((s2, p) => s2 + Number(p.valor), 0);
+  let diarioRestante = 0; for (let d = addDaysISO(hoje, 1); d <= fimMes; d = addDaysISO(d, 1)) diarioRestante += valorDiario(perfil?.gastos_mensais, d);
+  const saldoHoje = saldoApp(confs, perfil?.gastos_mensais, hoje);
+  const fimPrevisto = Math.round((saldoHoje + pendIn - pendOut - (totalMensal(perfil?.gastos_mensais) > 0 ? diarioRestante : 0)) * 100) / 100;
+  const mostra = ehMesAtual ? fimPrevisto : perf;
   const faixas = modo === "todos" ? COLS : COLS.filter((c) => c.k === modo);
   const rowH = "h-5";
 
@@ -161,8 +172,9 @@ function Calendario() {
         <div className="flex justify-between"><span>{t("c.totSai")}</span><span className="font-semibold text-expense tabular-nums">− {formatBRL(totS)}</span></div>
         {totI > 0 && <div className="flex justify-between"><span>{t("c.inv")}</span><span className="font-semibold text-primary tabular-nums">{formatBRL(totI)}</span></div>}
         <p className="text-[10px] text-muted-foreground">{t("cal.legenda")}</p>
-        <div className={cn("mt-1 flex justify-between rounded-lg px-2 py-1 text-sm font-bold", perf >= 0 ? "bg-income/10 text-income" : "bg-destructive/10 text-destructive")}>
-          <span>{t("c.perf")}</span><span className="tabular-nums">{perf >= 0 ? "+" : "−"} {formatBRL(Math.abs(perf))}</span></div>
+        <div className={cn("mt-1 flex justify-between rounded-lg px-2 py-1 text-sm font-bold", mostra >= 0 ? "bg-income/10 text-income" : "bg-destructive/10 text-destructive")}>
+          <span>{t(ehMesAtual ? "cal.fimMes" : "c.perf")}</span><span className="tabular-nums">{mostra >= 0 ? "" : "− "}{formatBRL(Math.abs(mostra))}</span></div>
+        {ehMesAtual && <p className="mt-0.5 text-[10px] text-muted-foreground">{t("cal.fimMesInfo", { s: formatBRL(saldoHoje), e: formatBRL(pendIn), p: formatBRL(pendOut + (totalMensal(perfil?.gastos_mensais) > 0 ? diarioRestante : 0)) })}</p>}
       </footer>
       {sel && <DiaDialog d={sel.d} tipo={sel.tipo} itens={dia(sel.d).its.filter((x) => x.tipo === sel.tipo)} onClose={() => setSel(null)} />}
     </div>

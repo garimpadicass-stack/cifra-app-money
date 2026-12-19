@@ -13,8 +13,8 @@ import { formatBRL, formatDate, formatLongDate, todayISO, type Compromisso, type
 import { ajusteParaSaldo, inicioDiario, realDoDia, saldoApp, totalMensal, valorDiario } from "@/lib/diario";
 import { supabase } from "@/lib/supabase";
 import { Input } from "@/components/ui/input";
-import { useState } from "react";
-import { ArrowDown, CalendarCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowDown, Bell, CalendarCheck } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -57,6 +57,7 @@ function Hoje() {
           <AjustarSaldo confs={confs} hoje={hoje} />
           <ContasDoMes parcelas={parcelas} comps={comps} saldo={saldo} hoje={hoje} faturasAbertas={faturas(cartoes, avulsos, confs).filter((f) => !f.paga && f.vencimento.slice(0, 7) <= hoje.slice(0, 7))} />
         </section>
+        <Lembretes parcelas={parcelas} comps={comps} faturasAbertas={faturas(cartoes, avulsos, confs).filter((f) => !f.paga)} hoje={hoje} />
         <NovoAvulso />
         <Diario />
         <Bloco titulo={t("h.parcHoje")}>
@@ -154,6 +155,7 @@ function NovoAvulso() {
   const refresh = useRefresh(); const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false);
   const { data: perfil } = usePerfil(); const { data: cats = [] } = useCategorias(); const cartoes = cartoesDe(cats, perfil?.gastos_mensais);
   const [forma, setForma] = useState("debito"); const [parc, setParc] = useState("1");
+  useEffect(() => { const abrir = () => setOpen(true); window.addEventListener("cifra-avulso", abrir); return () => window.removeEventListener("cifra-avulso", abrir); }, []);
   const [desc, setDesc] = useState(""); const [valor, setValor] = useState(""); const [data, setData] = useState(todayISO());
   async function salvar(e: React.FormEvent) {
     e.preventDefault(); const v = lerValor(valor);
@@ -269,5 +271,30 @@ function AjustarSaldo({ confs, hoje }: { confs: { tipo: "entrada" | "saida"; val
       </div>
       <p className="text-[11px] text-muted-foreground">{t("h.ajustarInfo")}</p>
     </div>
+  );
+}
+
+/**
+ * Reminders inside the app: bills and card bills due today or tomorrow, and in the evening a nudge to log
+ * one-off spending and confirm the daily budget. (Phone notifications need the app installed from the store.)
+ */
+function Lembretes({ parcelas, comps, faturasAbertas, hoje }: { parcelas: Parcela[]; comps: Compromisso[]; faturasAbertas: ReturnType<typeof faturas>; hoje: string }) {
+  const { data: perfil } = usePerfil(); const g = perfil?.gastos_mensais;
+  const amanha = new Date(); amanha.setDate(amanha.getDate() + 1); const am = `${amanha.getFullYear()}-${String(amanha.getMonth() + 1).padStart(2, "0")}-${String(amanha.getDate()).padStart(2, "0")}`;
+  const nomes = new Map(comps.filter((c) => !c.encerrado).map((c) => [c.id, c.nome]));
+  const vencendo = [
+    ...parcelas.filter((p) => nomes.has(p.compromisso_id) && p.situacao !== "paga" && (p.vencimento === hoje || p.vencimento === am)).map((p) => ({ k: p.id, n: nomes.get(p.compromisso_id)!, d: p.vencimento, v: Number(p.valor) })),
+    ...faturasAbertas.filter((f) => f.vencimento === hoje || f.vencimento === am).map((f) => ({ k: f.cartao.id + f.vencimento, n: t("cart.faturaDe", { c: f.cartao.nome }), d: f.vencimento, v: f.total })),
+  ];
+  const noite = new Date().getHours() >= 18;
+  const diarioPendente = noite && totalMensal(g) > 0 && realDoDia(g, hoje) === undefined;
+  if (!vencendo.length && !noite) return null;
+  return (
+    <section className="card-soft space-y-2 border border-warning/40 p-4 text-sm">
+      <h2 className="flex items-center gap-2 font-semibold"><Bell className="size-4 text-warning" />{t("lem.titulo")}</h2>
+      {vencendo.map((x) => <p key={x.k} className="flex justify-between gap-2"><span>{x.n} · {t(x.d === hoje ? "lem.venceHoje" : "lem.venceAmanha")}</span><span className="tabular-nums font-medium">{formatBRL(x.v)}</span></p>)}
+      {noite && <button type="button" onClick={() => window.dispatchEvent(new Event("cifra-avulso"))} className="block text-left text-primary">{t("lem.avulso")}</button>}
+      {diarioPendente && <p className="text-muted-foreground">{t("lem.diario")}</p>}
+    </section>
   );
 }

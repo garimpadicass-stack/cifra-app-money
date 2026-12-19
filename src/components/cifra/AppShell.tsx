@@ -79,7 +79,7 @@ function ComPerfil({ session, children }: { session: Session; children: ReactNod
 const PASSOS: { k: number; nav?: number; to?: "/" | "/calendario" | "/compromissos" | "/cartoes" | "/reservas"; icon: typeof Home }[] = [
   { k: 0, icon: Sparkles }, { k: 1, nav: 0, to: "/", icon: Home }, { k: 2, nav: 1, to: "/calendario", icon: CalendarDays },
   { k: 3, nav: 1, to: "/calendario", icon: MousePointerClick }, { k: 4, nav: 2, icon: CircleDollarSign },
-  { k: 5, nav: 3, to: "/compromissos", icon: ListChecks }, { k: 7, nav: 4, to: "/cartoes", icon: CreditCard }, { k: 6, nav: 5, to: "/reservas", icon: PiggyBank },
+  { k: 5, nav: 3, to: "/compromissos", icon: ListChecks }, { k: 7, nav: 3, to: "/cartoes", icon: CreditCard }, { k: 6, nav: 4, to: "/reservas", icon: PiggyBank },
 ];
 function ComTour({ userId, children }: { userId: string; children: ReactNode }) {
   const chave = `cifra-tour-${userId}`;
@@ -142,17 +142,17 @@ const items = [
   { to: "/calendario", k: "nav.calendario", icon: CalendarDays },
   null,
   { to: "/compromissos", k: "nav.compromissos", icon: ListChecks },
-  { to: "/cartoes", k: "nav.cartoes", icon: CreditCard },
   { to: "/reservas", k: "nav.reservas", icon: PiggyBank },
 ] as const;
 const N = items.length;
 
 function BottomNav({ destaque }: { destaque?: number | undefined }) {
   const path = useLocation({ select: (l) => l.pathname });
-  const idx = items.findIndex((i) => i && (i.to === "/" ? path === "/" : path.startsWith(i.to)));
+  const p2 = path.startsWith("/cartoes") ? "/compromissos" : path;
+  const idx = items.findIndex((i) => i && (i.to === "/" ? p2 === "/" : p2.startsWith(i.to)));
   return (
     <nav className={cn("pointer-events-none fixed inset-x-0 bottom-0 px-4 pb-safe", destaque === undefined ? "z-40" : "z-[60] [&_ul]:pointer-events-none")}>
-      <ul className="pointer-events-auto relative mx-auto mb-3 grid max-w-md grid-cols-6 rounded-full bg-brand p-1.5 text-brand-foreground shadow-xl shadow-black/25">
+      <ul className="pointer-events-auto relative mx-auto mb-3 grid max-w-md grid-cols-5 rounded-full bg-brand p-1.5 text-brand-foreground shadow-xl shadow-black/25">
         {idx >= 0 && <span aria-hidden className="absolute inset-y-1.5 rounded-full bg-brand-foreground/15 transition-[left] duration-300 ease-out"
           style={{ left: `calc(0.375rem + ${idx} * (100% - 0.75rem) / ${N})`, width: `calc((100% - 0.75rem) / ${N})` }} />}
         {items.map((it, i) => it === null ? (
@@ -162,7 +162,7 @@ function BottomNav({ destaque }: { destaque?: number | undefined }) {
           </li>
         ) : (
           <li key={it.to} className={cn("rounded-full transition", destaque !== undefined && (destaque === i ? "bg-mint/25 ring-2 ring-mint" : "opacity-30"))}>
-            <Link to={it.to} activeOptions={{ exact: it.to === "/" }}
+            <Link to={it.to} activeOptions={{ exact: it.to === "/" }} data-status={it.to === "/compromissos" && path.startsWith("/cartoes") ? "active" : undefined}
               className="relative z-10 flex flex-col items-center gap-0.5 rounded-full py-2 text-[10px] font-medium opacity-60 transition data-[status=active]:opacity-100 [&[data-status=active]_svg]:text-mint">
               <it.icon className="size-5" strokeWidth={1.75} />
               <span className="max-w-full truncate px-0.5">{t(it.k)}</span>
@@ -230,5 +230,16 @@ export function PageHeader({ title, subtitle, action, back }: { title: string; s
         {action}
       </div>
     </header>
+  );
+}
+
+/** Two tabs inside Compromissos: fixed bills and credit cards. */
+export function AbasCompromissos({ atual }: { atual: "contas" | "cartoes" }) {
+  const aba = (on: boolean) => cn("flex-1 rounded-full py-1.5 text-center text-sm font-medium transition", on ? "bg-card text-foreground shadow" : "text-muted-foreground");
+  return (
+    <div className="flex gap-1 rounded-full bg-muted p-1">
+      <Link to="/compromissos" className={aba(atual === "contas")}>{t("comp.abaContas")}</Link>
+      <Link to="/cartoes" className={aba(atual === "cartoes")}>{t("comp.abaCartoes")}</Link>
+    </div>
   );
 }

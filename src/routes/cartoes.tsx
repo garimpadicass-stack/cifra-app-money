@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Check, CreditCard, Pencil, Plus, Trash2 } from "lucide-react";
-import { PageHeader } from "@/components/cifra/AppShell";
+import { AbasCompromissos, PageHeader } from "@/components/cifra/AppShell";
 import { MoneyInput } from "@/components/cifra/MoneyInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,9 +28,10 @@ function Cartoes() {
   const fs = faturas(cartoes, avulsos, confs);
   return (
     <>
-      <PageHeader title={t("cart.title")} subtitle={t("cart.sub")} action={
+      <PageHeader title={t("nav.compromissos")} subtitle={t("cart.sub")} action={
         <Button onClick={() => setForm({})} className="rounded-full bg-mint text-mint-foreground hover:bg-mint/90"><Plus />{t("cart.novo")}</Button>} />
       <div className="-mt-5 space-y-4 px-4">
+        <AbasCompromissos atual="cartoes" />
         {form && <CartaoForm inicial={form} onClose={() => setForm(null)} />}
         {!cartoes.length && !form && (
           <button type="button" onClick={() => setForm({})} className="card-soft flex w-full flex-col items-center gap-2 p-6 text-center">
